@@ -559,3 +559,197 @@ function drawBalls(ctx, t, deliveries, selectedId) {
     ctx.restore();
   });
 }
+
+function drawPitchMapToCanvas(canvas, deliveries, options) {
+  if (!canvas) return;
+  const opts = options || {};
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const W = opts.width || canvas.width || 680;
+  const H = opts.height || canvas.height || 600;
+  canvas.width = W;
+  canvas.height = H;
+
+  const PT = { lx: W / 2 - W * 0.095, rx: W / 2 + W * 0.095, y: H * 0.035 };
+  const PB = { lx: W / 2 - W * 0.39, rx: W / 2 + W * 0.39, y: H * 0.955 };
+  const pX = function(fx, fy) {
+    const lx = PT.lx + (PB.lx - PT.lx) * fy;
+    const rx = PT.rx + (PB.rx - PT.rx) * fy;
+    return lx + fx * (rx - lx);
+  };
+  const pY = function(fy) { return PT.y + (PB.y - PT.y) * fy; };
+
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. grass background
+  ctx.fillStyle = '#061508';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.globalAlpha = 0.04;
+  const sw = W / 24;
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#4cff70' : '#000';
+    ctx.fillRect(i * sw, 0, sw, H);
+  }
+  ctx.restore();
+
+  // grass wedges
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(PT.lx, PT.y);
+  ctx.lineTo(PB.lx, PB.y); ctx.lineTo(0, H); ctx.closePath();
+  const gl = ctx.createLinearGradient(0, H / 2, PT.lx, H / 2);
+  gl.addColorStop(0, '#040d04'); gl.addColorStop(1, '#0c3510');
+  ctx.fillStyle = gl; ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(W, 0); ctx.lineTo(PT.rx, PT.y);
+  ctx.lineTo(PB.rx, PB.y); ctx.lineTo(W, H); ctx.closePath();
+  const gr = ctx.createLinearGradient(W, H / 2, PT.rx, H / 2);
+  gr.addColorStop(0, '#040d04'); gr.addColorStop(1, '#0c3510');
+  ctx.fillStyle = gr; ctx.fill();
+  ctx.restore();
+
+  // 2. pitch surface
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(PT.lx, PT.y); ctx.lineTo(PT.rx, PT.y);
+  ctx.lineTo(PB.rx, PB.y); ctx.lineTo(PB.lx, PB.y); ctx.closePath();
+  const pg = ctx.createLinearGradient(W / 2, PT.y, W / 2, PB.y);
+  pg.addColorStop(0, '#b09830');
+  pg.addColorStop(0.3, '#c8b040');
+  pg.addColorStop(0.65, '#bea838');
+  pg.addColorStop(1, '#a89030');
+  ctx.fillStyle = pg; ctx.fill();
+
+  ctx.globalAlpha = 0.06; ctx.strokeStyle = '#000';
+  for (let i = 1; i < 16; i++) {
+    const fy = i / 16;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(pX(0, fy), pY(fy)); ctx.lineTo(pX(1, fy), pY(fy));
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 3. zones
+  ctx.save();
+  ZONES.forEach(function(z) {
+    ctx.beginPath();
+    ctx.moveTo(pX(0, z.yF[0]), pY(z.yF[0]));
+    ctx.lineTo(pX(1, z.yF[0]), pY(z.yF[0]));
+    ctx.lineTo(pX(1, z.yF[1]), pY(z.yF[1]));
+    ctx.lineTo(pX(0, z.yF[1]), pY(z.yF[1]));
+    ctx.closePath();
+    ctx.fillStyle = z.col;
+    ctx.globalAlpha = 0.58;
+    ctx.fill();
+    if (z.yF[0] > 0) {
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(pX(0, z.yF[0]), pY(z.yF[0]));
+      ctx.lineTo(pX(1, z.yF[0]), pY(z.yF[0]));
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+
+  // 4. creases
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineCap = 'round';
+  const tfy = 0.073;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(pX(-0.44, tfy), pY(tfy));
+  ctx.lineTo(pX(1.44, tfy), pY(tfy)); ctx.stroke();
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(pX(0, 0), pY(0)); ctx.lineTo(pX(0, tfy + 0.02), pY(tfy + 0.02)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(pX(1, 0), pY(0)); ctx.lineTo(pX(1, tfy + 0.02), pY(tfy + 0.02)); ctx.stroke();
+
+  const bfy = 0.865;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(pX(-0.25, bfy), pY(bfy));
+  ctx.lineTo(pX(1.25, bfy), pY(bfy)); ctx.stroke();
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(pX(0, 1), pY(1)); ctx.lineTo(pX(0, bfy), pY(bfy)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(pX(1, 1), pY(1)); ctx.lineTo(pX(1, bfy), pY(bfy)); ctx.stroke();
+
+  ctx.setLineDash([7, 6]);
+  ctx.globalAlpha = 0.18; ctx.lineWidth = 0.9;
+  ctx.strokeStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(pX(0.5, 0), pY(0)); ctx.lineTo(pX(0.5, 1), pY(1)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 5. pitch outline
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(PT.lx, PT.y); ctx.lineTo(PT.rx, PT.y);
+  ctx.lineTo(PB.rx, PB.y); ctx.lineTo(PB.lx, PB.y); ctx.closePath();
+  ctx.strokeStyle = 'rgba(210,190,60,0.18)';
+  ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+
+  // 6. labels & distance
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  const hasDeliveries = deliveries && deliveries.length > 0;
+  ZONES.forEach(function(z) {
+    const mfy = (z.yF[0] + z.yF[1]) / 2;
+    const zH = (z.yF[1] - z.yF[0]) * (PB.y - PT.y);
+    if (zH < 18) return;
+    const sc = 0.9 + mfy * 0.6;
+    ctx.font = '900 ' + Math.round((hasDeliveries ? 14 : 16) * sc) + "px 'Trebuchet MS', sans-serif";
+    ctx.fillStyle = hasDeliveries ? 'rgba(255,255,255,0.66)' : 'rgba(255,255,255,0.98)';
+    ctx.strokeStyle = hasDeliveries ? 'rgba(0,0,0,0.62)' : 'rgba(0,0,0,0.82)';
+    ctx.lineWidth = Math.max(2, 2.3 * sc);
+    ctx.strokeText(z.label, pX(0, mfy) + 10, pY(mfy));
+    ctx.fillText(z.label, pX(0, mfy) + 10, pY(mfy));
+  });
+
+  DIST_MARKERS.forEach(function(pair) {
+    const fy = pair[0];
+    const lbl = pair[1];
+    ctx.font = "900 17px 'Trebuchet MS', sans-serif";
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.lineWidth = 2;
+    const yLabel = fy > 0.84 ? pY(fy) - 14 : pY(fy);
+    ctx.strokeText(lbl, pX(1, fy) + 10, yLabel);
+    ctx.fillText(lbl, pX(1, fy) + 10, yLabel);
+  });
+
+  ctx.font = "900 18px 'Trebuchet MS', sans-serif";
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  ctx.lineWidth = 2;
+  ctx.strokeText('STUMPS', pX(1, 0.073) + 10, pY(0.073) - 10);
+  ctx.fillText('STUMPS', pX(1, 0.073) + 10, pY(0.073) - 10);
+  ctx.restore();
+
+  // 7. stumps
+  drawStumps(ctx, 0.052, pX, pY);
+
+  // 8. balls
+  if (hasDeliveries) {
+    const laidOut = computeBallLayout(deliveries, pX, pY);
+    drawBalls(ctx, opts.t || 1, laidOut, opts.selectedId);
+  } else {
+    ctx.save();
+    ctx.font = "700 16px 'Trebuchet MS', sans-serif";
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.textAlign = 'center';
+    ctx.fillText('NO SHOTS YET', W / 2, H * 0.54);
+    ctx.restore();
+  }
+}
+
+window.PitchMap.drawToCanvas = drawPitchMapToCanvas;

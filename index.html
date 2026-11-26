@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>CrickEye Pro — AI Cricket Analytics</title>
   <!-- style.css loads first: it declares the cascade layer order. -->
-  <link rel="stylesheet" href="style.css?v=7.5.5" />
+  <link rel="stylesheet" href="style.css?v=8.3.0" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800&display=swap" rel="stylesheet" />
@@ -252,19 +252,564 @@
         </div>
       </header>
 
-      <!-- Coach view -->
-      <section id="coachDashboard" class="coach-dashboard p-4 lg:p-6" hidden>
-        <div class="coach-dashboard-head">
-          <div>
-            <h2>Coach Control Panel</h2>
-            <p>Track all registered players and their session performance.</p>
+      <!-- ═══════════════════════════════════════════════════════
+           COACH CONTROL CENTER — SPORTS ANALYTICS DASHBOARD
+           ═══════════════════════════════════════════════════════ -->
+      <section id="coachDashboard" class="coach-dashboard-wrapper" hidden>
+        <!-- Top Academy Bar -->
+        <header class="coach-topbar">
+          <div class="coach-topbar-left">
+            <div class="coach-academy-badge">
+              <span class="material-symbols-outlined coach-academy-icon" aria-hidden="true">sports_cricket</span>
+              <div class="coach-academy-meta">
+                <span class="coach-academy-name" id="coachAcademyName">Apex National Cricket Academy</span>
+                <span class="coach-academy-code" id="coachAcademyCode">TENANT: APEX-CRIC</span>
+              </div>
+            </div>
+            <div class="coach-tenant-pill">
+              <span class="ce-status-dot"></span>
+              <span id="coachTenantStatus">Multi-Tenant Academy Workspace</span>
+            </div>
           </div>
-          <button type="button" class="btn btn-error btn-sm" id="coachLogoutBtn">Log out</button>
-        </div>
-        <div id="coachStatsRow" class="coach-stats-row"></div>
-        <div id="coachDashboardToolbar" class="coach-dashboard-toolbar" hidden></div>
-        <div id="coachPlayersList" class="coach-players-container">
-          <div class="session-item-empty">No player profiles found yet.</div>
+          <div class="coach-topbar-right">
+            <div class="coach-user-pill">
+              <span class="material-symbols-outlined text-[18px]">verified_user</span>
+              <span id="coachUserEmail">coach9259@gmail.com</span>
+              <span class="coach-role-tag">ACADEMY COACH</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm coach-switch-mode-btn" id="coachThemeToggle" title="Toggle theme" aria-label="Toggle theme">
+              <span class="material-symbols-outlined text-[16px]" id="coachThemeToggleIcon">light_mode</span>
+              <span id="coachThemeToggleLabel" class="hidden sm:inline">Light mode</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm coach-switch-mode-btn" id="coachSwitchToPlayerBtn" title="Preview single player training view">
+              <span class="material-symbols-outlined text-[16px]">smartphone</span> Player View
+            </button>
+            <button type="button" class="btn btn-error btn-sm" id="coachLogoutBtn">
+              <span class="material-symbols-outlined text-[16px]">logout</span> Log out
+            </button>
+          </div>
+        </header>
+
+        <!-- Main Workspace: Sidebar + Dynamic Content -->
+        <div class="coach-workspace">
+          <!-- Sidebar -->
+          <aside class="coach-sidebar">
+            <div class="coach-sidebar-header">
+              <span class="coach-sidebar-title">NAVIGATION</span>
+            </div>
+            <nav class="coach-nav" role="tablist">
+              <button type="button" class="coach-nav-item is-active" data-coach-tab="overview">
+                <span class="material-symbols-outlined">dashboard</span>
+                <span>Overview</span>
+              </button>
+              <button type="button" class="coach-nav-item" data-coach-tab="players">
+                <span class="material-symbols-outlined">groups</span>
+                <span>Squad Management</span>
+                <span class="coach-nav-badge" id="coachSquadCountBadge">0</span>
+              </button>
+              <button type="button" class="coach-nav-item" data-coach-tab="analysis">
+                <span class="material-symbols-outlined">video_camera_front</span>
+                <span>Session Video Lab</span>
+              </button>
+              <button type="button" class="coach-nav-item" data-coach-tab="analytics">
+                <span class="material-symbols-outlined">analytics</span>
+                <span>Shot Analytics</span>
+              </button>
+              <button type="button" class="coach-nav-item" data-coach-tab="reports">
+                <span class="material-symbols-outlined">insights</span>
+                <span>Reports & Goals</span>
+              </button>
+            </nav>
+
+            <div class="coach-sidebar-footer">
+              <div class="coach-system-status">
+                <div class="flex items-center gap-2">
+            <button type="button" class="btn btn-primary btn-xs gap-1 font-semibold" id="navCoachDashboardBtn" title="Switch to Academy Coach Dashboard">
+              <span class="material-symbols-outlined text-[15px]">admin_panel_settings</span>
+              <span>Coach Dashboard</span>
+            </button>
+                  <span class="ce-status-dot"></span>
+                  <span class="text-xs font-semibold text-base-content/85">Inference Core Ready</span>
+                </div>
+                <p class="text-[11px] text-base-content/60 mt-1">YOLOv8-Pose + Swin3D + Hawkeye v6.4</p>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Main Content Area -->
+          <main class="coach-main-content">
+            <!-- PANE 1: OVERVIEW -->
+            <div class="coach-pane is-active" id="coachPaneOverview" data-pane="overview">
+              <!-- KPI Row -->
+              <div class="coach-kpi-grid" id="coachOverviewKpis">
+                <div class="coach-kpi-card">
+                  <div class="coach-kpi-header">
+                    <span class="coach-kpi-label">Registered Squad</span>
+                    <span class="material-symbols-outlined coach-kpi-icon text-cyan-400">group</span>
+                  </div>
+                  <div class="coach-kpi-val" id="coachKpiTotalPlayers">0</div>
+                  <div class="coach-kpi-sub" id="coachKpiPlayersSub">Academy players enrolled</div>
+                </div>
+                <div class="coach-kpi-card">
+                  <div class="coach-kpi-header">
+                    <span class="coach-kpi-label">Total Sessions</span>
+                    <span class="material-symbols-outlined coach-kpi-icon text-emerald-400">movie</span>
+                  </div>
+                  <div class="coach-kpi-val" id="coachKpiTotalSessions">0</div>
+                  <div class="coach-kpi-sub" id="coachKpiCompletedSessions">0 completed deliveries</div>
+                </div>
+                <div class="coach-kpi-card">
+                  <div class="coach-kpi-header">
+                    <span class="coach-kpi-label">Squad Avg Score</span>
+                    <span class="material-symbols-outlined coach-kpi-icon text-amber-400">speed</span>
+                  </div>
+                  <div class="coach-kpi-val" id="coachKpiAvgScore">—<span class="text-sm font-normal text-base-content/60">/10</span></div>
+                  <div class="coach-kpi-sub">Composite technique rating</div>
+                </div>
+                <div class="coach-kpi-card">
+                  <div class="coach-kpi-header">
+                    <span class="coach-kpi-label">Attention Needed</span>
+                    <span class="material-symbols-outlined coach-kpi-icon text-rose-400">warning</span>
+                  </div>
+                  <div class="coach-kpi-val text-rose-400" id="coachKpiAttentionCount">0</div>
+                  <div class="coach-kpi-sub">Players with technique alerts</div>
+                </div>
+              </div>
+
+              <!-- Action Banner -->
+              <div class="coach-quick-action-banner">
+                <div class="coach-quick-action-text">
+                  <h3>Record & Analyze Player Delivery</h3>
+                  <p>Select any academy player, upload batting footage or stream webcam, and execute the full YOLOv8 + Swin3D inference pipeline.</p>
+                </div>
+                <button type="button" class="btn btn-primary coach-quick-action-btn" id="coachQuickStartAnalysisBtn">
+                  <span class="material-symbols-outlined">videocam</span> Start Analysis
+                </button>
+              </div>
+
+              <!-- 2-Column Split: Recent Sessions + Technical Health -->
+              <div class="coach-overview-split">
+                <!-- Recent Sessions -->
+                <div class="coach-card flex-1">
+                  <div class="coach-card-header">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-cyan-400">history</span>
+                      <h4>Recent Academy Sessions</h4>
+                    </div>
+                    <span class="text-xs text-base-content/60 font-mono" id="coachRecentCount">0 sessions</span>
+                  </div>
+                  <div class="coach-recent-stream" id="coachRecentSessionsStream">
+                    <div class="coach-empty-state">No recorded sessions yet.</div>
+                  </div>
+                </div>
+
+                <!-- Squad Biomechanical Health -->
+                <div class="coach-card w-full lg:w-[420px]">
+                  <div class="coach-card-header">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-emerald-400">vital_signs</span>
+                      <h4>Squad Technique Profile</h4>
+                    </div>
+                  </div>
+                  <div class="coach-biomech-summary" id="coachOverviewBiomech">
+                    <div class="coach-metric-bar-group">
+                      <div class="coach-metric-bar-header">
+                        <span>Head Stability</span>
+                        <span class="font-mono text-cyan-400" id="coachBarHead">—</span>
+                      </div>
+                      <div class="coach-metric-bar-track"><div class="coach-metric-bar-fill bg-cyan-400" id="coachBarFillHead" style="width: 0%"></div></div>
+                    </div>
+                    <div class="coach-metric-bar-group">
+                      <div class="coach-metric-bar-header">
+                        <span>Footwork Alignment</span>
+                        <span class="font-mono text-emerald-400" id="coachBarFoot">—</span>
+                      </div>
+                      <div class="coach-metric-bar-track"><div class="coach-metric-bar-fill bg-emerald-400" id="coachBarFillFoot" style="width: 0%"></div></div>
+                    </div>
+                    <div class="coach-metric-bar-group">
+                      <div class="coach-metric-bar-header">
+                        <span>Stance Symmetry</span>
+                        <span class="font-mono text-indigo-400" id="coachBarSym">—</span>
+                      </div>
+                      <div class="coach-metric-bar-track"><div class="coach-metric-bar-fill bg-indigo-400" id="coachBarFillSym" style="width: 0%"></div></div>
+                    </div>
+                    <div class="coach-metric-bar-group">
+                      <div class="coach-metric-bar-header">
+                        <span>Elbow Extension</span>
+                        <span class="font-mono text-amber-400" id="coachBarElbow">—</span>
+                      </div>
+                      <div class="coach-metric-bar-track"><div class="coach-metric-bar-fill bg-amber-400" id="coachBarFillElbow" style="width: 0%"></div></div>
+                    </div>
+                    <div class="coach-metric-bar-group">
+                      <div class="coach-metric-bar-header">
+                        <span>Shot Execution</span>
+                        <span class="font-mono text-purple-400" id="coachBarExec">—</span>
+                      </div>
+                      <div class="coach-metric-bar-track"><div class="coach-metric-bar-fill bg-purple-400" id="coachBarFillExec" style="width: 0%"></div></div>
+                    </div>
+                  </div>
+                  <div class="coach-recurrent-flaws-box mt-4">
+                    <span class="text-xs font-bold text-base-content/60 uppercase tracking-wider">Top Squad Flaws</span>
+                    <ul class="coach-flaws-list" id="coachSquadFlawsList">
+                      <li class="text-xs text-base-content/40 italic">Awaiting session data...</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 2: PLAYER MANAGEMENT -->
+            <div class="coach-pane" id="coachPanePlayers" data-pane="players" hidden>
+              <div class="coach-pane-toolbar">
+                <div class="coach-filter-cluster">
+                  <div class="coach-search-input-wrap">
+                    <span class="material-symbols-outlined coach-search-icon">search</span>
+                    <input type="text" id="coachPlayerSearch" class="coach-search-input" placeholder="Search by player name, ID or email..." />
+                  </div>
+                  <div class="coach-filter-pills" role="radiogroup" aria-label="Player Filter">
+                    <button type="button" class="coach-filter-btn is-active" data-player-filter="all">All</button>
+                    <button type="button" class="coach-filter-btn" data-player-filter="RHB">RHB</button>
+                    <button type="button" class="coach-filter-btn" data-player-filter="LHB">LHB</button>
+                    <button type="button" class="coach-filter-btn" data-player-filter="needs_work">Needing Focus</button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <label class="coach-checkbox-label">
+                    <input type="checkbox" id="coachShowHiddenCheckbox" /> Show archived
+                  </label>
+                  <button type="button" class="btn btn-primary btn-sm" id="coachOpenRegisterPlayerModalBtn">
+                    <span class="material-symbols-outlined text-[17px]">person_add</span> Register Player
+                  </button>
+                </div>
+              </div>
+
+              <!-- Players Grid -->
+              <div class="coach-players-grid" id="coachPlayersGrid">
+                <!-- Dynamically populated -->
+              </div>
+            </div>
+
+            <!-- PANE 3: SESSION VIDEO LAB (INFERENCE RUNNER) -->
+            <div class="coach-pane" id="coachPaneAnalysis" data-pane="analysis" hidden>
+              <div class="coach-analysis-studio">
+                <div class="coach-card">
+                  <div class="coach-card-header">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-cyan-400">videocam</span>
+                      <h4>Coach Delivery Analysis Studio</h4>
+                    </div>
+                    <span class="badge badge-outline text-xs">Production Inference</span>
+                  </div>
+
+                  <div class="coach-studio-setup grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-base-200 rounded-box border border-base-300">
+                    <div>
+                      <label class="block text-xs font-bold text-base-content/85 uppercase tracking-wider mb-1.5">1. Target Academy Player</label>
+                      <select id="coachAnalysisPlayerSelect" class="select select-bordered select-sm w-full bg-base-200 text-base-content">
+                        <option value="">-- Select Player --</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-base-content/85 uppercase tracking-wider mb-1.5">2. Session Video File</label>
+                      <input type="file" id="coachVideoFileInput" accept="video/*" class="file-input file-input-bordered file-input-sm w-full bg-base-200 text-base-content" />
+                    </div>
+                    <div class="flex flex-col justify-end">
+                      <button type="button" class="btn btn-primary btn-sm w-full gap-1.5" id="coachExecuteAnalysisBtn">
+                        <span class="material-symbols-outlined">play_arrow</span> Run Full Pipeline
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Live Progress HUD -->
+                  <div class="coach-inference-hud mt-5 p-4 rounded-box border border-base-300 bg-base-200" id="coachInferenceHud" style="display: none;">
+                    <div class="flex items-center justify-between mb-2">
+                      <div class="flex items-center gap-2">
+                        <span class="loading loading-spinner loading-sm text-cyan-400" id="coachHudSpinner"></span>
+                        <span class="font-mono text-sm font-bold text-cyan-300" id="coachHudStageText">Awaiting Video...</span>
+                      </div>
+                      <span class="font-mono text-sm text-base-content/60" id="coachHudPctText">0%</span>
+                    </div>
+                    <div class="w-full bg-base-200 h-2.5 rounded-full overflow-hidden">
+                      <div class="bg-gradient-to-r from-cyan-500 to-emerald-500 h-2.5 rounded-full transition-all duration-300" id="coachHudProgressBar" style="width: 0%"></div>
+                    </div>
+                    <div class="coach-pipeline-stepper mt-4 grid grid-cols-5 gap-2 text-center text-[11px] font-mono">
+                      <div class="coach-step is-active" id="cStepUpload">1. Upload</div>
+                      <div class="coach-step" id="cStepPose">2. YOLO Pose</div>
+                      <div class="coach-step" id="cStepClassifier">3. Swin3D Shot</div>
+                      <div class="coach-step" id="cStepHawkeye">4. Hawkeye Ball</div>
+                      <div class="coach-step" id="cStepReport">5. Report Done</div>
+                    </div>
+                  </div>
+
+                  <!-- Video Analysis Output & Synchronized Player -->
+                  <div class="coach-analysis-output mt-5" id="coachAnalysisOutput" style="display: none;">
+                    <div class="coach-output-grid grid grid-cols-1 lg:grid-cols-12 gap-5">
+                      <div class="lg:col-span-7">
+                        <div class="coach-video-player-frame rounded-box overflow-hidden border border-base-300 bg-black aspect-video relative flex items-center justify-center">
+                          <video id="coachOutputVideo" class="w-full h-full object-contain" controls playsinline></video>
+                        </div>
+                      </div>
+                      <div class="lg:col-span-5 flex flex-col gap-4">
+                        <div class="coach-card p-4">
+                          <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-2">Analysis Outcome</h5>
+                          <div class="grid grid-cols-2 gap-3" id="coachLiveOutputMetrics">
+                            <!-- Populated after inference -->
+                          </div>
+                        </div>
+                        <div class="coach-card p-4 flex-1 flex flex-col">
+                          <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-1.5">Coach Immediate Note</h5>
+                          <textarea id="coachLiveSessionNote" class="textarea textarea-bordered bg-base-200 text-base-content flex-1 text-xs" placeholder="Add coaching notes to this player session..."></textarea>
+                          <button type="button" class="btn btn-primary btn-xs mt-2 self-end" id="coachSaveLiveNoteBtn">Save Note to Session</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 4: SHOT & HAWKEYE ANALYTICS -->
+            <div class="coach-pane" id="coachPaneAnalytics" data-pane="analytics" hidden>
+              <div class="coach-analytics-controls flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                  <span class="text-xs font-bold text-base-content/85 uppercase tracking-wider">Scope:</span>
+                  <select id="coachAnalyticsPlayerFilter" class="select select-bordered select-xs bg-base-200 text-base-content">
+                    <option value="all">Entire Academy Squad</option>
+                  </select>
+                </div>
+                <div class="text-xs text-base-content/60 font-mono" id="coachAnalyticsSessionCount">Aggregated across all deliveries</div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Wagon Wheel -->
+                <div class="coach-card lg:col-span-6 flex flex-col items-center">
+                  <div class="coach-card-header w-full">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-cyan-400">track_changes</span>
+                      <h4>Academy Wagon Wheel</h4>
+                    </div>
+                  </div>
+                  <div class="wagon-wheel-container w-full p-4 flex flex-col items-center justify-center" id="coachWagonWheelWrapper">
+                    <canvas id="coachWagonWheelCanvas"></canvas>
+                  </div>
+                  <div class="ce-caption mt-2 mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-4 text-xs">
+                    <span class="flex items-center gap-1.5"><i class="inline-block size-2 rounded-full" style="background:#06B6D4"></i>Cover Drive</span>
+                    <span class="flex items-center gap-1.5"><i class="inline-block size-2 rounded-full" style="background:#10B981"></i>Straight Drive</span>
+                    <span class="flex items-center gap-1.5"><i class="inline-block size-2 rounded-full" style="background:#F97316"></i>Pull Shot</span>
+                    <span class="flex items-center gap-1.5"><i class="inline-block size-2 rounded-full" style="background:#A855F7"></i>Flick</span>
+                    <span class="flex items-center gap-1.5"><i class="inline-block size-2 rounded-full" style="background:#EAB308"></i>Sweep</span>
+                  </div>
+                </div>
+
+                <!-- Pitch Map & Length Distribution -->
+                <div class="coach-card lg:col-span-6 flex flex-col">
+                  <div class="coach-card-header w-full">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-emerald-400">straighten</span>
+                      <h4>Delivery Length & Execution Zone</h4>
+                    </div>
+                  </div>
+                  <div class="p-4 flex flex-1 flex-col items-center justify-center" id="coachPitchMapWrapper">
+                    <p class="ball-pitch-title coach-ball-pitch-title mb-3 w-full text-center text-xs text-base-content/60">Pitch Map · Length Zones (0–10.06 m from striker · 11 yd halfway)</p>
+                    <div class="pitch-map-frame w-full">
+                      <div id="coachPitchMapReactRoot" hidden></div>
+                      <canvas id="coachPitchMapCanvas" width="280" height="360" class="max-w-full" hidden></canvas>
+                    </div>
+                    <div class="pitch-map-legend mt-3" aria-label="Delivery outcome legend">
+                      <span><i class="pitch-legend-dot pitch-legend-dot--dot"></i>Dot</span>
+                      <span><i class="pitch-legend-dot pitch-legend-dot--runs"></i>1–2 runs</span>
+                      <span><i class="pitch-legend-dot pitch-legend-dot--boundary"></i>4 / 6</span>
+                      <span><i class="pitch-legend-dot pitch-legend-dot--wicket"></i>Wicket</span>
+                    </div>
+                  </div>
+                  <div class="coach-pitch-stats p-3 grid grid-cols-4 gap-2 text-center text-xs font-mono bg-base-200 rounded-b-xl border-t border-base-300">
+                    <div><span class="text-base-content/60 block text-[10px]">YORKER</span><span class="font-bold text-cyan-300" id="pitchYorkerCount">—</span></div>
+                    <div><span class="text-base-content/60 block text-[10px]">FULL</span><span class="font-bold text-emerald-300" id="pitchFullCount">—</span></div>
+                    <div><span class="text-base-content/60 block text-[10px]">GOOD</span><span class="font-bold text-amber-300" id="pitchGoodCount">—</span></div>
+                    <div><span class="text-base-content/60 block text-[10px]">SHORT</span><span class="font-bold text-rose-300" id="pitchShortCount">—</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 5: REPORTS & GOALS -->
+            <div class="coach-pane" id="coachPaneReports" data-pane="reports" hidden>
+              <!-- 1. ACADEMY REPORT GENERATION STUDIO -->
+              <div class="coach-card mb-5">
+                <div class="coach-card-header flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-teal-400">picture_as_pdf</span>
+                    <div>
+                      <h4 class="text-base font-bold">Official Technical Report Center</h4>
+                      <p class="text-xs text-base-content/60">Generate and download official PDF coaching dossiers with real biomechanics, session progression, and vector spatial charts.</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" class="btn btn-outline btn-xs gap-1.5" id="coachPrintReportBtn" title="Open Printable Document">
+                      <span class="material-symbols-outlined text-[16px]">print</span>
+                      <span>Print / Preview</span>
+                    </button>
+                    <button type="button" class="btn btn-primary btn-xs gap-1.5" id="coachDownloadPdfBtn" title="Download Official PDF Report">
+                      <span class="material-symbols-outlined text-[16px]">download</span>
+                      <span>Download PDF Report</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="p-3 bg-base-200 rounded-xl border border-base-300 mb-4">
+                  <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <!-- Report Scope Toggle -->
+                    <div class="md:col-span-4">
+                      <label class="block text-xs font-bold text-base-content/70 mb-1">Report Format</label>
+                      <div class="join w-full">
+                        <button type="button" class="btn btn-xs join-item flex-1 btn-primary" id="coachReportModePlayerBtn" data-mode="player">Player Comprehensive</button>
+                        <button type="button" class="btn btn-xs join-item flex-1 btn-ghost" id="coachReportModeSessionBtn" data-mode="session">Single Session</button>
+                      </div>
+                    </div>
+                    <!-- Select Player -->
+                    <div class="md:col-span-4">
+                      <label class="block text-xs font-bold text-base-content/70 mb-1">Target Athlete</label>
+                      <select id="coachReportPlayerSelect" class="select select-bordered select-xs w-full bg-base-200 text-base-content"></select>
+                    </div>
+                    <!-- Select Session -->
+                    <div class="md:col-span-4" id="coachReportSessionSelectWrapper">
+                      <label class="block text-xs font-bold text-base-content/70 mb-1">Analysis Session</label>
+                      <select id="coachReportSessionSelect" class="select select-bordered select-xs w-full bg-base-200 text-base-content"></select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Report Live Summary & Visualizations Preview -->
+                <div class="p-4 bg-base-100 rounded-xl border border-base-300" id="coachReportPreviewCard">
+                  <div class="flex flex-wrap items-center justify-between pb-3 mb-3 border-b border-base-300 gap-2">
+                    <div class="flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center text-sm" id="coachReportPreviewAvatar">CE</div>
+                      <div>
+                        <div class="flex items-center gap-2">
+                          <span class="font-bold text-sm text-base-content" id="coachReportPreviewName">—</span>
+                          <span class="badge badge-xs badge-outline text-[10px]" id="coachReportPreviewRole">—</span>
+                        </div>
+                        <p class="text-xs text-base-content/60" id="coachReportPreviewMeta">Select a player to generate technical audit</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <div class="text-right">
+                        <span class="text-[10px] block font-mono text-base-content/50 uppercase">Technique Score</span>
+                        <span class="text-lg font-bold font-mono text-primary" id="coachReportPreviewScore">—</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Live Mini KPI Grid -->
+                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs font-mono mb-4">
+                    <div class="p-2 rounded-lg bg-base-200 border border-base-300">
+                      <span class="text-[10px] text-base-content/55 block">HEAD STABILITY</span>
+                      <span class="font-bold text-emerald-400" id="coachReportKpiHead">—</span>
+                    </div>
+                    <div class="p-2 rounded-lg bg-base-200 border border-base-300">
+                      <span class="text-[10px] text-base-content/55 block">FOOTWORK</span>
+                      <span class="font-bold text-cyan-400" id="coachReportKpiFoot">—</span>
+                    </div>
+                    <div class="p-2 rounded-lg bg-base-200 border border-base-300">
+                      <span class="text-[10px] text-base-content/55 block">BALANCE / SYM</span>
+                      <span class="font-bold text-indigo-400" id="coachReportKpiSym">—</span>
+                    </div>
+                    <div class="p-2 rounded-lg bg-base-200 border border-base-300">
+                      <span class="text-[10px] text-base-content/55 block">SWING PATH</span>
+                      <span class="font-bold text-amber-400" id="coachReportKpiSwing">—</span>
+                    </div>
+                    <div class="p-2 rounded-lg bg-base-200 border border-base-300">
+                      <span class="text-[10px] text-base-content/55 block">PEAK SPEED</span>
+                      <span class="font-bold text-rose-400" id="coachReportKpiSpeed">—</span>
+                    </div>
+                  </div>
+
+                  <!-- Side-by-side Reused Components Preview -->
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Wagon Wheel Preview -->
+                    <div class="flex flex-col items-center bg-base-200/50 p-3 rounded-lg border border-base-300">
+                      <span class="text-xs font-bold text-base-content/70 mb-2 flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-[15px] text-cyan-400">track_changes</span>
+                        <span>Wagon Wheel Dispersion</span>
+                      </span>
+                      <div class="w-full flex items-center justify-center max-w-[240px]">
+                        <canvas id="coachReportWagonWheelCanvas" width="240" height="240" class="rounded-full bg-base-200 border border-base-300 shadow"></canvas>
+                      </div>
+                    </div>
+
+                    <!-- Pitch Map Preview -->
+                    <div class="flex flex-col items-center bg-base-200/50 p-3 rounded-lg border border-base-300">
+                      <span class="text-xs font-bold text-base-content/70 mb-2 flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-[15px] text-emerald-400">straighten</span>
+                        <span>Pitch Map & Length Bands</span>
+                      </span>
+                      <div class="w-full flex items-center justify-center max-w-[240px]">
+                        <canvas id="coachReportPitchMapCanvas" width="240" height="240" class="rounded-lg bg-emerald-950/40 border border-emerald-900/60 shadow"></canvas>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. SPLIT COMPARISON & SQUAD GOALS (Existing features preserved) -->
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Two-Session Compare Studio -->
+                <div class="coach-card lg:col-span-7">
+                  <div class="coach-card-header">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-indigo-400">compare</span>
+                      <h4>Cross-Session Comparison Studio</h4>
+                    </div>
+                  </div>
+                  <div class="p-4 bg-base-200 rounded-box border border-base-300 mb-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div>
+                        <label class="block text-xs font-bold text-base-content/60 mb-1">Player</label>
+                        <select id="coachComparePlayerSelect" class="select select-bordered select-xs w-full bg-base-200 text-base-content"></select>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-bold text-base-content/60 mb-1">Baseline Session (A)</label>
+                        <select id="coachCompareSessionA" class="select select-bordered select-xs w-full bg-base-200 text-base-content"></select>
+                      </div>
+                      <div>
+                        <label class="block text-xs font-bold text-base-content/60 mb-1">Recent Session (B)</label>
+                        <select id="coachCompareSessionB" class="select select-bordered select-xs w-full bg-base-200 text-base-content"></select>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-xs mt-3 w-full" id="coachExecuteCompareBtn">
+                      Launch Split Comparison
+                    </button>
+                  </div>
+                  <div class="coach-compare-results-wrap" id="coachCompareResultsWrapper">
+                    <div class="coach-empty-state">Select a player and two sessions to compare technical evolution.</div>
+                  </div>
+                </div>
+
+                <!-- Training Goals Hub -->
+                <div class="coach-card lg:col-span-5 flex flex-col">
+                  <div class="coach-card-header">
+                    <div class="flex items-center gap-2">
+                      <span class="material-symbols-outlined text-amber-400">flag</span>
+                      <h4>Squad Training Goals</h4>
+                    </div>
+                  </div>
+                  <div class="p-3 bg-base-200 rounded-box border border-base-300 mb-3">
+                    <div class="flex flex-col gap-2">
+                      <input type="text" id="coachNewGoalTitle" class="input input-bordered input-xs bg-base-200 text-base-content" placeholder="Goal (e.g., Hold head still on Cover Drive)" />
+                      <div class="grid grid-cols-2 gap-2">
+                        <select id="coachNewGoalPlayerSelect" class="select select-bordered select-xs bg-base-200 text-base-content">
+                          <option value="">Assign to Player...</option>
+                        </select>
+                        <button type="button" class="btn btn-primary btn-xs" id="coachCreateGoalBtn">Assign Goal</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="coach-goals-list flex-1 overflow-y-auto max-h-[360px]" id="coachGoalsList">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
         </div>
       </section>
 
@@ -732,6 +1277,279 @@
     </div>
   </div>
 
+  <!-- ═══════════════ COACH DASHBOARD MODALS ═══════════════ -->
+  <!-- 1. Player Profile Deep-Dive Modal -->
+  <dialog id="coachPlayerProfileModal" class="modal coach-profile-modal">
+    <div class="modal-box coach-modal-box max-w-4xl bg-base-100 border border-base-300 text-base-content p-0 overflow-hidden">
+      <!-- Modal Header Banner -->
+      <div class="coach-modal-banner bg-gradient-to-r from-base-200 via-base-100 to-base-200 p-6 border-b border-base-300 flex items-start justify-between relative">
+        <div class="flex items-center gap-4">
+          <div class="coach-profile-avatar-wrap relative">
+            <img id="coachProfAvatar" src="assets/default-avatar.png" alt="Player Avatar" class="w-20 h-20 rounded-box object-cover border-2 border-cyan-400/40 shadow-xl bg-base-200" onerror="this.src='https://ui-avatars.com/api/?name=Player&background=0f172a&color=38bdf8'" />
+            <span class="coach-verified-badge" id="coachProfVerifiedBadge" title="Verified Academy Player">
+              <span class="material-symbols-outlined text-[14px] text-cyan-300">verified</span>
+            </span>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-2xl font-bold tracking-tight text-white" id="coachProfName">Player Name</h3>
+              <span class="badge badge-primary badge-sm" id="coachProfRole">BATSMAN</span>
+              <span class="badge badge-outline badge-sm font-mono text-cyan-300" id="coachProfStance">RHB</span>
+            </div>
+            <p class="text-xs text-base-content/60 font-mono mt-1" id="coachProfId">ID: PLY-0000 | player@crickeye.internal</p>
+            <div class="flex items-center gap-3 mt-2 text-xs text-base-content/85">
+              <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-base-content/60">sports_cricket</span> <span id="coachProfBowling">Right-arm Medium</span></span>
+              <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-base-content/60">cake</span> <span id="coachProfAge">Age: 19</span></span>
+              <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-base-content/60">call</span> <span id="coachProfPhone">+91 ••••• •••••</span></span>
+            </div>
+          </div>
+        </div>
+        <form method="dialog">
+          <button class="btn btn-sm btn-circle btn-ghost text-base-content/60 hover:text-white">✕</button>
+        </form>
+      </div>
+
+      <!-- Modal Body Tabs/Content -->
+      <div class="coach-modal-body p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+        <!-- Performance Overview Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="p-3 rounded-box bg-base-200 border border-base-300">
+            <span class="text-[11px] font-bold text-base-content/60 uppercase tracking-wider block">Total Sessions</span>
+            <span class="text-xl font-bold font-mono text-white mt-1 block" id="coachProfTotalSessions">0</span>
+            <span class="text-[10px] text-base-content/40">Recorded deliveries</span>
+          </div>
+          <div class="p-3 rounded-box bg-base-200 border border-base-300">
+            <span class="text-[11px] font-bold text-base-content/60 uppercase tracking-wider block">Technique Score</span>
+            <span class="text-xl font-bold font-mono text-cyan-400 mt-1 block" id="coachProfAvgScore">—<span class="text-xs text-base-content/60">/10</span></span>
+            <span class="text-[10px] text-base-content/40">Cumulative average</span>
+          </div>
+          <div class="p-3 rounded-box bg-base-200 border border-base-300">
+            <span class="text-[11px] font-bold text-base-content/60 uppercase tracking-wider block">Latest Rating</span>
+            <span class="text-xl font-bold font-mono text-emerald-400 mt-1 block" id="coachProfLatestScore">—<span class="text-xs text-base-content/60">/10</span></span>
+            <span class="text-[10px] text-base-content/40">Most recent delivery</span>
+          </div>
+          <div class="p-3 rounded-box bg-base-200 border border-base-300">
+            <span class="text-[11px] font-bold text-base-content/60 uppercase tracking-wider block">Technique Status</span>
+            <span class="text-sm font-bold font-mono mt-2 block" id="coachProfStatusBadge">
+              <span class="badge badge-success badge-sm">PROGRESSING</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Biomechanics Breakdown & Shot Repertoire -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Biomechanical Metrics -->
+          <div class="p-4 rounded-box bg-base-200 border border-base-300">
+            <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/85 mb-3 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-cyan-400 text-[18px]">accessibility_new</span> Biomechanics & Alignment
+            </h5>
+            <div class="space-y-2.5" id="coachProfBiomechBars">
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span class="text-base-content/60">Head Stability</span><span class="font-mono text-cyan-300" id="coachProfHeadScore">—</span></div>
+                <div class="w-full bg-base-200 h-1.5 rounded-full"><div class="bg-cyan-400 h-1.5 rounded-full" id="coachProfHeadBar" style="width: 0%"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span class="text-base-content/60">Footwork & Stride</span><span class="font-mono text-emerald-300" id="coachProfFootScore">—</span></div>
+                <div class="w-full bg-base-200 h-1.5 rounded-full"><div class="bg-emerald-400 h-1.5 rounded-full" id="coachProfFootBar" style="width: 0%"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span class="text-base-content/60">Elbow Elevation</span><span class="font-mono text-amber-300" id="coachProfElbowScore">—</span></div>
+                <div class="w-full bg-base-200 h-1.5 rounded-full"><div class="bg-amber-400 h-1.5 rounded-full" id="coachProfElbowBar" style="width: 0%"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span class="text-base-content/60">Bat Swing Path</span><span class="font-mono text-indigo-300" id="coachProfSwingScore">—</span></div>
+                <div class="w-full bg-base-200 h-1.5 rounded-full"><div class="bg-indigo-400 h-1.5 rounded-full" id="coachProfSwingBar" style="width: 0%"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Shot Distribution -->
+          <div class="p-4 rounded-box bg-base-200 border border-base-300">
+            <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/85 mb-3 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-amber-400 text-[18px]">pie_chart</span> Shot Distribution
+            </h5>
+            <div class="flex flex-wrap gap-2" id="coachProfShotDist">
+              <span class="text-xs text-base-content/40 italic">No classified deliveries yet.</span>
+            </div>
+            <div class="mt-4 pt-3 border-t border-base-300">
+              <span class="text-[11px] font-bold text-base-content/60 uppercase tracking-wider block mb-1">Identified Technical Focus Area</span>
+              <p class="text-xs text-base-content/60 flex items-center gap-1" id="coachProfFocusArea">
+                <span class="text-xs text-base-content/40 italic">No specific technical flaw identified.</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Column: Private Coach Notes & Goals -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Private Coach Remarks (Academy Isolation Protected) -->
+          <div class="p-4 rounded-box bg-base-200 border border-base-300 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+              <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/85 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-rose-400 text-[18px]">lock</span> Private Coach Remarks
+              </h5>
+              <span class="badge badge-ghost badge-xs text-base-content/60">Confidential</span>
+            </div>
+            <p class="text-[11px] text-base-content/40 mb-2">These notes are strictly private to academy coaches and never exposed to the player mobile app.</p>
+            <div class="coach-notes-history flex-1 overflow-y-auto max-h-36 space-y-2 mb-3 p-2 bg-base-200 rounded-lg border border-base-300" id="coachProfNotesList">
+              <div class="text-xs text-base-content/40 italic">No coach notes logged yet.</div>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="coachProfNewNoteInput" placeholder="Add confidential coaching observation..." class="input input-bordered input-xs bg-base-100 text-base-content flex-1" />
+              <button type="button" class="btn btn-primary btn-xs" id="coachProfAddNoteBtn">Log Note</button>
+            </div>
+          </div>
+
+          <!-- Assigned Training Goals -->
+          <div class="p-4 rounded-box bg-base-200 border border-base-300 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+              <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/85 flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-amber-400 text-[18px]">flag</span> Assigned Training Goals
+              </h5>
+              <span class="badge badge-outline badge-xs text-amber-400">Mobile Synced</span>
+            </div>
+            <p class="text-[11px] text-base-content/40 mb-2">Goals assigned here sync to the player's personal mobile interface for practice tracking.</p>
+            <div class="coach-goals-history flex-1 overflow-y-auto max-h-36 space-y-2 mb-3 p-2 bg-base-200 rounded-lg border border-base-300" id="coachProfGoalsList">
+              <div class="text-xs text-base-content/40 italic">No active goals assigned.</div>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="coachProfNewGoalInput" placeholder="New training target (e.g. Keep head still)..." class="input input-bordered input-xs bg-base-100 text-base-content flex-1" />
+              <button type="button" class="btn btn-warning btn-xs" id="coachProfAddGoalBtn">Add Target</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Delivery Sessions Table -->
+        <div class="p-4 rounded-box bg-base-200 border border-base-300">
+          <h5 class="text-xs font-bold uppercase tracking-wider text-base-content/85 mb-3 flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-cyan-400 text-[18px]">history</span> Delivery Analysis History
+          </h5>
+          <div class="overflow-x-auto">
+            <table class="table table-xs w-full text-left">
+              <thead>
+                <tr class="text-base-content/60 border-b border-base-300">
+                  <th>Date & Time</th>
+                  <th>Primary Shot</th>
+                  <th>Confidence</th>
+                  <th>Technique Score</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="coachProfSessionsTableBody" class="divide-y divide-base-300">
+                <tr><td colspan="6" class="text-center text-base-content/40 py-3">No recorded sessions for this player yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-action bg-base-200 p-4 border-t border-base-300 flex justify-between items-center m-0">
+        <button type="button" class="btn btn-outline btn-sm gap-1.5" id="coachProfAnalyzeDirectBtn">
+          <span class="material-symbols-outlined text-[16px]">videocam</span> Analyze New Delivery
+        </button>
+        <form method="dialog">
+          <button class="btn btn-sm btn-ghost text-base-content/85">Close Profile</button>
+        </form>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+
+  <!-- 2. New Player Registration Modal -->
+  <dialog id="coachNewPlayerModal" class="modal coach-register-modal">
+    <div class="modal-box coach-modal-box max-w-xl bg-base-100 border border-base-300 text-base-content p-6">
+      <div class="flex items-center justify-between border-b border-base-300 pb-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-cyan-400 text-2xl">person_add</span>
+          <h3 class="text-lg font-bold text-white">Register Academy Player</h3>
+        </div>
+        <form method="dialog">
+          <button class="btn btn-sm btn-circle btn-ghost text-base-content/60 hover:text-white">✕</button>
+        </form>
+      </div>
+
+      <form id="coachRegisterPlayerForm" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Full Name *</label>
+            <input type="text" id="regPlayerName" required placeholder="e.g. Aryan Sharma" class="input input-bordered input-sm w-full bg-base-200 text-base-content" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Email Address *</label>
+            <input type="email" id="regPlayerEmail" required placeholder="player@example.com" class="input input-bordered input-sm w-full bg-base-200 text-base-content" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Batting Stance *</label>
+            <select id="regPlayerStance" class="select select-bordered select-sm w-full bg-base-200 text-base-content">
+              <option value="RHB">RHB (Right-Hand)</option>
+              <option value="LHB">LHB (Left-Hand)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Bowling Style</label>
+            <select id="regPlayerBowling" class="select select-bordered select-sm w-full bg-base-200 text-base-content">
+              <option value="Right-arm Fast">Right-arm Fast</option>
+              <option value="Right-arm Medium">Right-arm Medium</option>
+              <option value="Right-arm Off-spin">Right-arm Off-spin</option>
+              <option value="Right-arm Leg-spin">Right-arm Leg-spin</option>
+              <option value="Left-arm Fast">Left-arm Fast</option>
+              <option value="Left-arm Spin">Left-arm Spin</option>
+              <option value="None">None (Pure Batsman)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Playing Role</label>
+            <select id="regPlayerRole" class="select select-bordered select-sm w-full bg-base-200 text-base-content">
+              <option value="Batsman">Batsman</option>
+              <option value="All-Rounder">All-Rounder</option>
+              <option value="Bowler">Bowler</option>
+              <option value="Wicketkeeper Batsman">Wicketkeeper Batsman</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Age</label>
+            <input type="number" id="regPlayerAge" min="6" max="60" placeholder="18" class="input input-bordered input-sm w-full bg-base-200 text-base-content" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Gender</label>
+            <select id="regPlayerGender" class="select select-bordered select-sm w-full bg-base-200 text-base-content">
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="prefer_not_to_say">Prefer not to say</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-base-content/85 mb-1">Phone Number</label>
+            <input type="tel" id="regPlayerPhone" placeholder="+91 98765 43210" class="input input-bordered input-sm w-full bg-base-200 text-base-content" />
+          </div>
+        </div>
+
+        <div class="p-3 bg-base-200 rounded-lg border border-base-300 text-[11px] text-base-content/60">
+          <div class="flex items-center gap-1.5 text-cyan-400 font-semibold mb-1">
+            <span class="material-symbols-outlined text-[15px]">domain</span> Multi-Tenant Isolation
+          </div>
+          This player will be automatically scoped to your academy workspace (<strong id="regModalAcademyName">Apex National Cricket Academy</strong>). They can log into the CrickEye mobile app using this email address.
+        </div>
+
+        <div class="modal-action pt-2 border-t border-base-300 flex justify-end gap-2">
+          <form method="dialog"><button class="btn btn-sm btn-ghost text-base-content/60">Cancel</button></form>
+          <button type="submit" class="btn btn-primary btn-sm gap-1.5" id="regPlayerSubmitBtn">
+            <span class="material-symbols-outlined text-[16px]">save</span> Register Player
+          </button>
+        </div>
+      </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+
   <!-- Hidden stubs — keep App.js DOM refs valid without rendering anything -->
   <div style="display:none">
     <div id="session-report"></div>
@@ -757,9 +1575,9 @@
   <script src="components/react.production.min.js"></script>
   <script src="components/react-dom.production.min.js"></script>
   <script src="components/tone.js?v=7.4.4"></script>
-  <script src="components/PitchMap.js?v=7.4.4"></script>
-  <script src="components/wagonWheel.js?v=7.4.4"></script>
-  <script src="components/ballAnalytics.js?v=7.4.4"></script>
+  <script src="components/PitchMap.js?v=8.3.0"></script>
+  <script src="components/wagonWheel.js?v=8.3.0"></script>
+  <script src="components/ballAnalytics.js?v=8.3.0"></script>
   <script src="components/lengthInsights.js?v=7.4.4"></script>
   <script src="components/ReportModal.js?v=7.4.4"></script>
   <script src="components/PlayCard.js?v=7.4.4"></script>
@@ -768,7 +1586,7 @@
   <script src="config.js?v=7.4.4"></script>
   <script src="components/fa-adapter.js?v=6.5.2"></script>
   <!-- Backend exposes this at /app.js (see backend/main.py); App.js 404s. -->
-  <script src="app.js?v=7.5.5"></script>
+  <script src="app.js?v=8.3.0"></script>
   <!-- DEV ONLY: dashboard mock, active only with ?mock=1. Remove with dev-mock.js. -->
   <script src="components/dev-mock.js?v=7.4.4"></script>
 </body>

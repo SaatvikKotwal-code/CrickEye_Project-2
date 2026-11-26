@@ -71,6 +71,8 @@ app.mount("/data",       StaticFiles(directory=str(BASE_DIR / "data")),       na
 # ── Frontend files ─────────────────────────────────────────────────────────────
 
 @app.get("/")
+@app.get("/admin")
+@app.get("/coach")
 async def serve_index():
     return FileResponse(str(BASE_DIR / "index.html"))
 
@@ -495,6 +497,82 @@ async def get_last_session():
     if payload:
         return JSONResponse(payload)
     return JSONResponse(status_code=404, content={"error": "No previous session found"})
+
+
+@app.get("/api/coach/dashboard-data")
+async def get_coach_dashboard_data():
+    try:
+        url = os.getenv("SUPABASE_URL", "").strip()
+        key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY") or "").strip()
+        
+        if not url or not key:
+            return JSONResponse(status_code=500, content={"error": "Supabase service credentials not configured"})
+            
+        import requests
+        headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+        
+        # 1. Profiles
+        r_prof = requests.get(f"{url}/rest/v1/profiles?select=*&order=created_at.desc", headers=headers, timeout=8)
+        profiles = r_prof.json() if r_prof.ok else []
+        
+        # 2. Sessions (recent 50 completed/analyzed sessions to ensure instant sub-second response)
+        r_sess = requests.get(f"{url}/rest/v1/sessions?select=id,user_id,status,created_at,results,video_url&order=created_at.desc&limit=50", headers=headers, timeout=8)
+        sessions = r_sess.json() if r_sess.ok else []
+        
+        # 3. Notes
+        try:
+            r_notes = requests.get(f"{url}/rest/v1/coach_notes?select=*&order=created_at.desc", headers=headers, timeout=5)
+            notes = r_notes.json() if r_notes.ok else []
+        except Exception:
+            notes = []
+            
+        # 4. Training Goals
+        try:
+            r_goals = requests.get(f"{url}/rest/v1/training_goals?select=*&order=created_at.desc", headers=headers, timeout=5)
+            goals = r_goals.json() if r_goals.ok else []
+        except Exception:
+            goals = []
+            
+        academy = {
+            "id": "apex-academy-id",
+            "name": "Apex National Cricket Academy",
+            "code": "APEX-CRIC"
+        }
+        
+        return JSONResponse({
+            "profiles": profiles,
+            "sessions": sessions,
+            "notes": notes,
+            "goals": goals,
+            "academy": academy
+        })
+    except Exception as e:
+        print(f"[CrickEye Server] Error fetching dashboard data: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.post("/api/coach/report/pdf")
+async def generate_coach_pdf_report(request: Request):
+    try:
+        payload = await request.json()
+        from backend.services.pdf_report_generator import generate_pdf_report
+        pdf_bytes = generate_pdf_report(payload)
+        
+        rep_type = payload.get("report_type", "report")
+        player_name = payload.get("player", {}).get("name", "athlete").replace(" ", "_")
+        filename = f"CrickEye_{rep_type.title()}_{player_name}.pdf"
+        
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            }
+        )
+    except Exception as e:
+        print(f"[CrickEye Server] PDF generation error: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
 
 
 # ── WebSocket pipeline endpoint ────────────────────────────────────────────────

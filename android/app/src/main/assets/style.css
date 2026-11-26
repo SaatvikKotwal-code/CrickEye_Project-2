@@ -317,7 +317,8 @@ body {
   align-items: center;
   overflow: visible;
 }
-.analytics-split-row__wagon .panel--wagon-stack #wagonWheelCanvas {
+.analytics-split-row__wagon .panel--wagon-stack #wagonWheelCanvas,
+#coachWagonWheelCanvas {
   max-width: min(520px, 100%);
   width: 100%;
   height: auto;
@@ -1313,7 +1314,8 @@ body {
   padding: 8px;
 }
 
-.panel--wagon-stack #wagonWheelCanvas {
+.panel--wagon-stack #wagonWheelCanvas,
+#coachWagonWheelCanvas {
   max-width: min(440px, 92vw);
 }
 
@@ -1442,6 +1444,73 @@ body {
 .hud-tr { top:0; right:0; border-bottom-left-radius: var(--radius-sm); }
 .hud-bl { bottom:0; left:0; border-top-right-radius: var(--radius-sm); color: var(--green); display: none !important; }
 .hud-br { bottom:0; right:0; border-top-left-radius: var(--radius-sm); color: #94A3B8; }
+
+/* ── HUD Right-Hand Blank Space Shot Badge ── */
+.hud-right-shot {
+  position: absolute;
+  right: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  pointer-events: none;
+  font-family: var(--font-display, var(--font-mono, 'JetBrains Mono', monospace, sans-serif));
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hud-right-shot-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.7));
+}
+
+.hud-right-shot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.hud-right-shot-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px;
+  background: #ffffff;
+  border: 2px solid #1e293b;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.hud-right-shot-name {
+  color: #000000;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-right-shot-speed {
+  color: #0f172a;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding-left: 12px;
+  border-left: 2px solid #cbd5e1;
+  white-space: nowrap;
+}
 
 /* ═══════════════════ VID RIGHT PANEL (live stats in letterbox) ═══════════════════ */
 .vid-right-panel {
@@ -2646,7 +2715,8 @@ body {
   align-items: center;
 }
 /* Vertical stretch only — width unchanged; subtle oval (no uniform radius bump) */
-#wagonWheelCanvas {
+#wagonWheelCanvas,
+#coachWagonWheelCanvas {
   width: min(100%, 420px);
   max-width: 100%;
   aspect-ratio: 1 / 1;
@@ -6036,7 +6106,25 @@ body.ce-modal-open { overflow: hidden; }
   color: #ef4444;
 }
 
-body.criceye-role-coach #playerAppShell {
+body.criceye-role-coach #playerAppShell,
+body.criceye-role-coach #appSidebar,
+body.criceye-role-coach .top-header,
+body.criceye-role-coach #mobileNavBar,
+body.criceye-role-coach .sidebar-toggle,
+body.criceye-role-coach .sidebar-scrim {
+  display: none !important;
+}
+body.criceye-role-coach .app-main {
+  margin-left: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+body.criceye-role-coach #coachDashboard {
+  display: flex !important;
+}
+body.criceye-role-player #coachDashboard,
+#coachDashboard[hidden] {
   display: none !important;
 }
 body.criceye-role-coach .player-analysis-only {
@@ -6160,22 +6248,22 @@ body.criceye-role-coach .player-analysis-only {
 }
 .coach-compare-help {
   margin-top: 12px;
-  padding: 11px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  background: linear-gradient(180deg, var(--bg-inset), var(--bg-inset));
+  padding: 12px 14px;
+  border-radius: var(--radius-box);
+  border: 1px solid var(--color-base-300);
+  background: var(--color-base-200);
 }
 .coach-compare-help-title {
   font-size: 0.76rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #0e7490;
+  color: var(--color-primary);
   margin-bottom: 6px;
 }
 .coach-compare-help ul {
   margin: 0;
-  padding-left: 1rem;
+  padding-left: 1.2rem;
   color: var(--text-muted);
   font-size: 0.8rem;
   line-height: 1.45;
@@ -6187,56 +6275,58 @@ body.criceye-role-coach .player-analysis-only {
   margin-bottom: 0;
 }
 .coach-flow-panel {
-  border: 1px solid #d8eaf6;
-  border-radius: 14px;
-  padding: 14px;
-  background: linear-gradient(135deg, var(--bg-inset), var(--bg-inset));
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  padding: 16px;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
 }
 .coach-flow-panel-head {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .coach-flow-title {
   margin: 0;
-  font-family: Manrope, sans-serif;
+  font-family: var(--font-display);
   font-size: 0.95rem;
   font-weight: 800;
-  color: var(--text-primary);
+  color: var(--color-base-content);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .coach-flow-sub {
   margin: 6px 0 0;
-  color: #475569;
+  color: var(--text-muted);
   font-size: 0.84rem;
   line-height: 1.45;
 }
 .coach-flow-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 .coach-flow-card {
-  border: 1px solid rgba(8, 145, 178, 0.22);
-  border-radius: 12px;
-  background: var(--bg-panel);
-  padding: 12px;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: var(--color-base-200);
+  padding: 14px;
+  color: var(--color-base-content);
 }
 .coach-flow-card--muted {
   border-style: dashed;
-  color: #64748b;
+  color: var(--text-dim);
 }
 .coach-flow-kicker {
   font-size: 0.72rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #0891b2;
+  color: var(--color-primary);
   font-weight: 800;
   margin-bottom: 10px;
 }
 .coach-cross-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(150px, 1fr));
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 10px;
 }
 .coach-cross-field {
@@ -6246,7 +6336,7 @@ body.criceye-role-coach .player-analysis-only {
 }
 .coach-cross-field span {
   font-size: 0.7rem;
-  color: #475569;
+  color: var(--text-muted);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -11301,4 +11391,1140 @@ section[data-section="wagon"] .ce-panel-title,
 
 .ball-analytics-control input.toggle {
   accent-color: #0d9488 !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   CRICKEYE COACH DASHBOARD — UNIFIED CRICKEYE PRO THEME
+   Strict token alignment with CrickEye Design System:
+   Page: var(--color-base-200) (#0b0e14)
+   Panels/Cards: var(--color-base-100) (#12161e)
+   Borders/Dividers: var(--color-base-300) (#1e2532)
+   Content: var(--color-base-content) (#e8ecf3)
+   Accent: var(--color-primary) (#06b6d4)
+   ══════════════════════════════════════════════════════════════════ */
+
+.coach-dashboard-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--color-base-200);
+  color: var(--color-base-content);
+  font-family: var(--font-body);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.coach-dashboard-wrapper[hidden],
+#coachDashboard[hidden] {
+  display: none !important;
+}
+
+/* ── Top Academy Bar ── */
+.coach-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 14px 24px;
+  background: var(--color-base-100);
+  border-bottom: 1px solid var(--color-base-300);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  backdrop-filter: blur(12px);
+}
+
+.coach-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.coach-academy-badge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.coach-academy-icon {
+  font-size: 26px;
+  color: var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  padding: 8px;
+  border-radius: var(--radius-box);
+  border: 1px solid color-mix(in oklab, var(--color-primary) 30%, transparent);
+}
+
+.coach-academy-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.coach-academy-name {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-base-content);
+  letter-spacing: -0.01em;
+}
+
+.coach-academy-code {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.coach-tenant-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  background: color-mix(in oklab, var(--color-success) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-success) 28%, transparent);
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.coach-tenant-pill .ce-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--color-success);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-success) 22%, transparent);
+}
+
+.coach-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.coach-user-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  font-size: 0.8rem;
+  color: var(--color-base-content);
+  font-weight: 500;
+}
+
+.coach-user-pill .material-symbols-outlined {
+  color: var(--color-primary);
+}
+
+.coach-role-tag {
+  background: color-mix(in oklab, var(--color-primary) 15%, transparent);
+  color: var(--color-primary);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 25%, transparent);
+}
+
+/* Player View switch button - high contrast, prominent */
+#coachSwitchToPlayerBtn,
+.coach-switch-mode-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: var(--color-base-200) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+  font-family: var(--font-body) !important;
+  font-weight: 600 !important;
+  font-size: 0.82rem !important;
+  padding: 7px 14px !important;
+  border-radius: var(--radius-field) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2) !important;
+}
+
+#coachSwitchToPlayerBtn:hover,
+.coach-switch-mode-btn:hover {
+  background: color-mix(in oklab, var(--color-primary) 14%, var(--color-base-200)) !important;
+  border-color: var(--color-primary) !important;
+  color: var(--color-primary) !important;
+}
+
+#coachSwitchToPlayerBtn .material-symbols-outlined,
+.coach-switch-mode-btn .material-symbols-outlined {
+  color: var(--color-primary) !important;
+  font-size: 16px !important;
+}
+
+#coachLogoutBtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: color-mix(in oklab, var(--color-error) 12%, transparent) !important;
+  border: 1px solid color-mix(in oklab, var(--color-error) 28%, transparent) !important;
+  color: var(--color-error) !important;
+  font-family: var(--font-body) !important;
+  font-weight: 600 !important;
+  font-size: 0.82rem !important;
+  padding: 7px 14px !important;
+  border-radius: var(--radius-field) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+#coachLogoutBtn:hover {
+  background: color-mix(in oklab, var(--color-error) 22%, transparent) !important;
+  color: #fff !important;
+}
+
+/* ── Workspace: Sidebar + Main Content ── */
+.coach-workspace {
+  display: flex;
+  flex: 1;
+  width: 100%;
+}
+
+.coach-sidebar {
+  width: 250px;
+  min-width: 250px;
+  background: var(--color-base-100);
+  border-right: 1px solid var(--color-base-300);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 14px;
+}
+
+.coach-sidebar-header {
+  padding: 0 10px 12px 10px;
+}
+
+.coach-sidebar-title {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.coach-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+/* Navigation items aligned with CrickEye .ce-nav-link */
+.coach-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: var(--radius-field);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  width: 100%;
+  text-align: left;
+}
+
+.coach-nav-item:hover {
+  background: color-mix(in oklab, var(--color-base-300) 60%, transparent);
+  color: var(--color-base-content);
+}
+
+.coach-nav-item.is-active {
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+  font-weight: 600;
+  border-color: transparent;
+}
+
+.coach-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 20px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--color-primary);
+}
+
+.coach-nav-item .material-symbols-outlined {
+  font-size: 20px;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.coach-nav-badge {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-base-300);
+  color: var(--color-base-content);
+}
+
+.coach-sidebar-footer {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-base-300);
+}
+
+.coach-system-status {
+  padding: 12px 14px;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+}
+
+/* ── Main Content & Panes ── */
+.coach-main-content {
+  flex: 1;
+  padding: 24px 32px;
+  max-width: 1600px;
+  overflow-y: auto;
+  background: var(--color-base-200);
+}
+
+.coach-pane {
+  display: block;
+}
+
+.coach-pane[hidden] {
+  display: none !important;
+}
+
+/* ── KPI Grid ── */
+.coach-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.coach-kpi-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: var(--shadow-card);
+}
+
+.coach-kpi-card:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, transparent);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-panel);
+}
+
+.coach-kpi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.coach-kpi-label {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.coach-kpi-icon {
+  font-size: 22px;
+}
+
+.coach-kpi-val {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--color-base-content);
+  font-family: var(--font-mono);
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+
+.coach-kpi-sub {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+}
+
+/* ── Action Banner ── */
+.coach-quick-action-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 26px;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--color-primary) 12%, var(--color-base-100)) 0%, var(--color-base-100) 100%);
+  border: 1px solid color-mix(in oklab, var(--color-primary) 30%, transparent);
+  border-radius: var(--radius-box);
+  margin-bottom: 24px;
+  box-shadow: var(--shadow-panel);
+  flex-wrap: wrap;
+}
+
+.coach-quick-action-text h3 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-base-content);
+  margin: 0 0 6px 0;
+}
+
+.coach-quick-action-text p {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  margin: 0;
+  max-width: 720px;
+  line-height: 1.45;
+}
+
+.coach-quick-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  background-color: var(--color-primary);
+  color: var(--color-primary-content);
+  border: none;
+  border-radius: var(--radius-field);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.coach-quick-action-btn:hover {
+  background-color: color-mix(in oklab, var(--color-primary) 85%, #fff);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--color-primary) 40%, transparent);
+}
+
+/* ── Generic Coach Card ── */
+.coach-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  padding: 20px;
+  position: relative;
+  box-shadow: var(--shadow-card);
+}
+
+.coach-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.coach-card-header h4 {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-base-content);
+  margin: 0;
+}
+
+/* ── Overview Split ── */
+.coach-overview-split {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+/* ── Recent Sessions Stream ── */
+.coach-recent-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.coach-recent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.coach-recent-item:hover {
+  background: color-mix(in oklab, var(--color-base-300) 40%, var(--color-base-200));
+  border-color: color-mix(in oklab, var(--color-primary) 40%, transparent);
+}
+
+.coach-recent-player-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.coach-recent-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-field);
+  object-fit: cover;
+  background: var(--color-base-300);
+  border: 1px solid var(--color-base-300);
+}
+
+.coach-recent-meta-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--color-base-content);
+}
+
+.coach-recent-meta-shot {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.coach-recent-score {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-success);
+}
+
+/* ── Biomech Metric Bars ── */
+.coach-biomech-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coach-metric-bar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coach-metric-bar-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-base-content);
+}
+
+.coach-metric-bar-track {
+  width: 100%;
+  height: 6px;
+  background: var(--color-base-300);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.coach-metric-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.coach-recurrent-flaws-box {
+  background: color-mix(in oklab, var(--color-error) 8%, var(--color-base-200));
+  border: 1px solid color-mix(in oklab, var(--color-error) 25%, transparent);
+  border-radius: var(--radius-field);
+  padding: 14px;
+}
+
+.coach-flaws-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coach-flaws-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Player Management Pane ── */
+.coach-pane-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.coach-filter-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.coach-search-input-wrap {
+  display: flex;
+  align-items: center;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  padding: 0 12px;
+  width: 320px;
+  max-width: 100%;
+  transition: border-color 0.2s ease;
+}
+
+.coach-search-input-wrap:focus-within {
+  border-color: var(--color-primary);
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 25%, transparent);
+}
+
+.coach-search-icon {
+  font-size: 18px;
+  color: var(--text-dim);
+  margin-right: 8px;
+}
+
+.coach-search-input {
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: var(--color-base-content) !important;
+  font-size: 0.84rem !important;
+  padding: 9px 0 !important;
+  width: 100% !important;
+}
+
+.coach-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  padding: 3px;
+}
+
+.coach-filter-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: calc(var(--radius-field) - 2px);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.coach-filter-btn:hover {
+  color: var(--color-base-content);
+}
+
+.coach-filter-btn.is-active {
+  background: var(--color-base-300);
+  color: var(--color-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.coach-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* ── Players Grid ── */
+.coach-players-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.coach-player-card {
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-card);
+}
+
+.coach-player-card:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 40%, transparent);
+  box-shadow: var(--shadow-panel);
+  transform: translateY(-2px);
+}
+
+.coach-player-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.coach-player-card-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-box);
+  object-fit: cover;
+  background: var(--color-base-200);
+  border: 2px solid color-mix(in oklab, var(--color-primary) 30%, transparent);
+}
+
+.coach-player-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.coach-player-card-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-base-content);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coach-player-card-id {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+}
+
+.coach-player-badges {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.coach-player-card-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  margin-bottom: 14px;
+}
+
+.coach-player-card-stat-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.coach-player-stat-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.coach-player-stat-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: var(--color-base-content);
+}
+
+.coach-player-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+/* ── Pipeline Stepper ── */
+.coach-pipeline-stepper {
+  margin-top: 12px;
+}
+
+.coach-step {
+  padding: 7px 10px;
+  border-radius: var(--radius-field);
+  background: var(--color-base-200);
+  color: var(--text-dim);
+  border: 1px solid var(--color-base-300);
+  transition: all 0.2s ease;
+  font-family: var(--font-mono);
+}
+
+.coach-step.is-active {
+  background: color-mix(in oklab, var(--color-primary) 15%, transparent);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  font-weight: 700;
+}
+
+.coach-step.is-done {
+  background: color-mix(in oklab, var(--color-success) 15%, transparent);
+  color: var(--color-success);
+  border-color: var(--color-success);
+}
+
+/* ── Empty State ── */
+.coach-empty-state {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  background: var(--color-base-200);
+  border: 1px dashed var(--color-base-300);
+  border-radius: var(--radius-field);
+}
+
+/* ── Cross-Session Comparison Studio & Flow Panels (Strict Zero-White Fix) ── */
+.coach-compare-results-wrap,
+.coach-flow-panel,
+.coach-flow-card {
+  background: var(--color-base-100) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+  border-radius: var(--radius-box) !important;
+}
+
+.coach-compare-help {
+  background: var(--color-base-200) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--text-secondary) !important;
+}
+
+/* ── Universal Form Elements in Coach Dashboard & Modals ── */
+.coach-dashboard-wrapper input[type="text"],
+.coach-dashboard-wrapper input[type="email"],
+.coach-dashboard-wrapper input[type="number"],
+.coach-dashboard-wrapper input[type="tel"],
+.coach-dashboard-wrapper input[type="file"],
+.coach-dashboard-wrapper select,
+.coach-dashboard-wrapper textarea,
+.coach-modal-box input[type="text"],
+.coach-modal-box input[type="email"],
+.coach-modal-box input[type="number"],
+.coach-modal-box input[type="tel"],
+.coach-modal-box select,
+.coach-modal-box textarea {
+  background-color: var(--color-base-200) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+  border-radius: var(--radius-field) !important;
+  font-family: var(--font-body) !important;
+}
+
+.coach-dashboard-wrapper select option,
+.coach-modal-box select option {
+  background-color: #12161e !important;
+  color: #e8ecf3 !important;
+}
+
+.coach-dashboard-wrapper input::placeholder,
+.coach-modal-box input::placeholder,
+.coach-dashboard-wrapper textarea::placeholder,
+.coach-modal-box textarea::placeholder {
+  color: #6b7488 !important;
+  opacity: 1 !important;
+}
+
+.coach-dashboard-wrapper input:focus,
+.coach-dashboard-wrapper select:focus,
+.coach-dashboard-wrapper textarea:focus,
+.coach-modal-box input:focus,
+.coach-modal-box select:focus,
+.coach-modal-box textarea:focus {
+  border-color: var(--color-primary) !important;
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 30%, transparent) !important;
+  outline-offset: 1px !important;
+}
+
+.coach-dashboard-wrapper button:disabled,
+.coach-modal-box button:disabled {
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
+}
+
+/* ── Modals & Dialogs ── */
+.coach-modal-box {
+  background: var(--color-base-100) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+  border-radius: var(--radius-box) !important;
+  box-shadow: var(--shadow-panel) !important;
+}
+
+.coach-profile-avatar-wrap {
+  position: relative;
+}
+
+.coach-verified-badge {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: 2px solid var(--color-base-100);
+}
+
+/* Responsive Overrides */
+@media (max-width: 1024px) {
+  .coach-workspace {
+    flex-direction: column;
+  }
+  .coach-sidebar {
+    width: 100%;
+    min-width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--color-base-300);
+    padding: 12px 16px;
+  }
+  .coach-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .coach-nav-item {
+    width: auto;
+    flex: 1 1 calc(33.333% - 8px);
+    justify-content: center;
+  }
+  .coach-sidebar-footer {
+    display: none;
+  }
+  .coach-main-content {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .coach-topbar {
+    padding: 12px 16px;
+  }
+  .coach-nav-item {
+    flex: 1 1 100%;
+  }
+  .coach-overview-split {
+    flex-direction: column;
+  }
+}
+/* ══════════════════════════════════════════════════════════════════
+   CRICKEYE LIGHT THEME OVERRIDES — COACH & ADMIN WORKSPACE
+   Full token adaptation for light mode when data-theme="light"
+   ══════════════════════════════════════════════════════════════════ */
+
+:root[data-theme="light"] {
+  --color-base-100: #ffffff;
+  --color-base-200: #f2f5f9;
+  --color-base-300: #dde3ec;
+  --color-base-content: #0f1724;
+
+  --color-primary: #0e7490;
+  --color-primary-content: #ffffff;
+  --color-accent: #b45309;
+  --color-accent-content: #ffffff;
+  --color-success: #047857;
+  --color-warning: #b45309;
+  --color-error: #be123c;
+  --color-info: #4338ca;
+
+  --text-muted: #56607a;
+  --text-dim:   #7b869c;
+  --text-primary: #0f1724;
+  --text-secondary: #334155;
+
+  --shadow-panel: 0 1px 2px rgb(15 23 42 / 0.06), 0 6px 20px rgb(15 23 42 / 0.07);
+  --shadow-card:  0 1px 2px rgb(15 23 42 / 0.06);
+
+  --tone-strong:   #047857;
+  --tone-moderate: #b45309;
+  --tone-weak:     #be123c;
+  --tone-neutral:  #64748b;
+
+  color-scheme: light;
+}
+
+:root[data-theme="light"] body {
+  background-color: var(--color-base-200);
+  color: var(--color-base-content);
+}
+
+:root[data-theme="light"] .coach-dashboard-wrapper,
+:root[data-theme="light"] #coachDashboard {
+  background-color: var(--color-base-200) !important;
+  color: var(--color-base-content) !important;
+}
+
+:root[data-theme="light"] .coach-topbar {
+  background: #ffffff !important;
+  border-bottom: 1px solid var(--color-base-300) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+:root[data-theme="light"] .coach-academy-icon {
+  background: rgba(14, 116, 144, 0.1) !important;
+  border-color: rgba(14, 116, 144, 0.25) !important;
+  color: var(--color-primary) !important;
+}
+
+:root[data-theme="light"] .coach-user-pill {
+  background: var(--color-base-200) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+}
+
+:root[data-theme="light"] .coach-sidebar {
+  background: #ffffff !important;
+  border-right: 1px solid var(--color-base-300) !important;
+}
+
+:root[data-theme="light"] .coach-nav-item {
+  color: var(--text-muted) !important;
+}
+
+:root[data-theme="light"] .coach-nav-item:hover {
+  background: var(--color-base-200) !important;
+  color: var(--color-base-content) !important;
+}
+
+:root[data-theme="light"] .coach-nav-item.is-active {
+  background: rgba(14, 116, 144, 0.1) !important;
+  color: var(--color-primary) !important;
+}
+
+:root[data-theme="light"] .coach-main-content {
+  background: var(--color-base-200) !important;
+}
+
+:root[data-theme="light"] .coach-card,
+:root[data-theme="light"] .coach-kpi-card,
+:root[data-theme="light"] .coach-player-card,
+:root[data-theme="light"] .coach-flow-panel,
+:root[data-theme="light"] .coach-flow-card,
+:root[data-theme="light"] .coach-compare-results-wrap {
+  background: #ffffff !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+:root[data-theme="light"] .coach-card-header {
+  border-bottom: 1px solid var(--color-base-300) !important;
+}
+
+:root[data-theme="light"] .coach-system-status,
+:root[data-theme="light"] .coach-recent-item,
+:root[data-theme="light"] .coach-player-card-stats,
+:root[data-theme="light"] .coach-step,
+:root[data-theme="light"] .coach-empty-state,
+:root[data-theme="light"] .coach-compare-help {
+  background: var(--color-base-200) !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+}
+
+:root[data-theme="light"] .coach-recent-item:hover {
+  background: #e2e8f0 !important;
+  border-color: var(--color-primary) !important;
+}
+
+:root[data-theme="light"] .coach-quick-action-banner {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.08) 0%, #ffffff 100%) !important;
+  border: 1px solid rgba(14, 116, 144, 0.25) !important;
+  box-shadow: 0 2px 8px rgba(14, 116, 144, 0.06) !important;
+}
+
+:root[data-theme="light"] .coach-modal-box {
+  background: #ffffff !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: var(--color-base-content) !important;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.12) !important;
+}
+
+:root[data-theme="light"] .coach-dashboard-wrapper input[type="text"],
+:root[data-theme="light"] .coach-dashboard-wrapper input[type="email"],
+:root[data-theme="light"] .coach-dashboard-wrapper input[type="number"],
+:root[data-theme="light"] .coach-dashboard-wrapper input[type="tel"],
+:root[data-theme="light"] .coach-dashboard-wrapper input[type="file"],
+:root[data-theme="light"] .coach-dashboard-wrapper select,
+:root[data-theme="light"] .coach-dashboard-wrapper textarea,
+:root[data-theme="light"] .coach-modal-box input[type="text"],
+:root[data-theme="light"] .coach-modal-box input[type="email"],
+:root[data-theme="light"] .coach-modal-box input[type="number"],
+:root[data-theme="light"] .coach-modal-box input[type="tel"],
+:root[data-theme="light"] .coach-modal-box select,
+:root[data-theme="light"] .coach-modal-box textarea {
+  background-color: #ffffff !important;
+  border: 1px solid var(--color-base-300) !important;
+  color: #0f1724 !important;
+}
+
+:root[data-theme="light"] .coach-dashboard-wrapper select option,
+:root[data-theme="light"] .coach-modal-box select option {
+  background-color: #ffffff !important;
+  color: #0f1724 !important;
+}
+
+:root[data-theme="light"] .coach-dashboard-wrapper input::placeholder,
+:root[data-theme="light"] .coach-modal-box input::placeholder,
+:root[data-theme="light"] .coach-dashboard-wrapper textarea::placeholder,
+:root[data-theme="light"] .coach-modal-box textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+:root[data-theme="light"] .coach-search-input-wrap,
+:root[data-theme="light"] .coach-filter-pills {
+  background: #ffffff !important;
+  border: 1px solid var(--color-base-300) !important;
+}
+
+:root[data-theme="light"] .coach-filter-btn.is-active {
+  background: var(--color-base-200) !important;
+  color: var(--color-primary) !important;
 }

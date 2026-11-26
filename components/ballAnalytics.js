@@ -288,6 +288,27 @@ const BallAnalytics = (() => {
     });
   }
 
+  function renderPitchMap(containerEl, items, options = {}) {
+    if (!containerEl || typeof React === 'undefined' || typeof ReactDOM === 'undefined' || typeof window.PitchMap !== 'function') {
+      return false;
+    }
+    if (!containerEl._reactRoot) {
+      containerEl._reactRoot = ReactDOM.createRoot(containerEl);
+    }
+    containerEl.hidden = false;
+    containerEl._reactRoot.render(
+      React.createElement(window.PitchMap, {
+        deliveries: items || [],
+        width: options.width || 980,
+        height: options.height || 1320,
+        animated: Array.isArray(items) && items.length > 0,
+        selectedId: options.selectedId || null,
+        onBallClick: options.onBallClick || null,
+      })
+    );
+    return true;
+  }
+
   function renderReactPitchMap(items) {
     if (!pitchMapReactRootEl || typeof React === 'undefined' || typeof ReactDOM === 'undefined' || typeof window.PitchMap !== 'function') {
       return false;
@@ -1065,5 +1086,9 @@ const BallAnalytics = (() => {
     clear,
     drawOverlayAtTime,
     resizeOverlay,
+    mapDeliveriesForPitchMap,
+    mapToPitchMapZone,
+    renderPitchMap,
+    HALF_PITCH_FROM_STRIKER_M,
   };
 })();

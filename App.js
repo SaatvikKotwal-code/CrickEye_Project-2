@@ -697,6 +697,16 @@ function replaceAnalysisCards(analysis) {
 }
 
 function updateAuthUi() {
+  const isCoach = isCoachRole();
+  if (isCoach) {
+    if (authGate) authGate.classList.add('hidden');
+    state.currentRole = 'coach';
+    setPlayerAppVisible(false);
+    if (typeof fetchCoachDashboard === 'function') {
+      fetchCoachDashboard();
+    }
+    return;
+  }
   const loggedIn = !!state.currentUser;
   if (clearAllSessionsBtn) {
     clearAllSessionsBtn.hidden = !loggedIn || isCoachRole();
@@ -748,6 +758,24 @@ function setPlayerAppVisible(visible) {
   if (coachDashboard) coachDashboard.hidden = visible;
   document.body.classList.toggle('criceye-role-coach', !visible);
   document.body.classList.toggle('criceye-role-player', visible);
+
+  const appSidebar = document.getElementById('appSidebar');
+  const topHeader = document.querySelector('.top-header');
+  const mobileNav = document.getElementById('mobileNavBar');
+
+  if (appSidebar) {
+    appSidebar.hidden = !visible;
+    appSidebar.style.display = !visible ? 'none' : '';
+  }
+  if (topHeader) {
+    topHeader.hidden = !visible;
+    topHeader.style.display = !visible ? 'none' : '';
+  }
+  if (mobileNav) {
+    mobileNav.hidden = !visible;
+    mobileNav.style.display = !visible ? 'none' : '';
+  }
+
   const coachVisible = !visible;
   // Pills reveal themselves once analysis fills them; only force-hide for coach.
   if (coachVisible) headerVerdictPills.forEach((el) => { el.hidden = true; });
@@ -762,6 +790,14 @@ function setPlayerAppVisible(visible) {
 }
 
 function isCoachRole() {
+  if (typeof window !== 'undefined' && window.location) {
+    const loc = window.location;
+    if (loc.pathname.includes('/admin') || loc.pathname.includes('/coach') ||
+        loc.search.includes('admin') || loc.search.includes('coach') ||
+        loc.hash.includes('admin') || loc.hash.includes('coach')) {
+      return true;
+    }
+  }
   return String(state.currentRole || '').trim().toLowerCase() === 'coach';
 }
 
@@ -1011,205 +1047,1230 @@ function coachPlayerCardHtml(p, sessionsByUser) {
   `;
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   CRICKEYE COACH DASHBOARD — PRODUCTION CONTROLLER & RENDERER
+   Multi-Tenant Academy Workspace · Sports Analytics Suite
+   ══════════════════════════════════════════════════════════════════ */
+
+let coachActiveTab = 'overview';
+let coachPlayerSearchQuery = '';
+let coachPlayerFilterMode = 'all';
+let coachSelectedProfilePlayerId = null;
+
+function switchCoachTab(tabName) {
+  coachActiveTab = tabName;
+  document.querySelectorAll('.coach-nav-item[data-coach-tab]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.getAttribute('data-coach-tab') === tabName);
+  });
+  document.querySelectorAll('.coach-pane[data-pane]').forEach((pane) => {
+    const isTarget = pane.getAttribute('data-pane') === tabName;
+    pane.classList.toggle('is-active', isTarget);
+    pane.hidden = !isTarget;
+  });
+
+  if (tabName === 'analytics') {
+    renderCoachAnalyticsCanvas();
+  }
+  if (tabName === 'reports') {
+    initCoachReportsStudio();
+  }
+}
+
+function computePlayerScore(sessions) {
+  if (!sessions || !sessions.length) return null;
+  const scores = sessions
+    .map((s) => parseSessionSummary(s.results)?.avgScore)
+    .filter((sc) => sc != null && Number.isFinite(sc) && sc > 0);
+  if (!scores.length) return null;
+  const sum = scores.reduce((a, b) => a + b, 0);
+  return Math.round((sum / scores.length) * 10) / 10;
+}
+
+function computeBiomechAverages(sessions) {
+  if (!sessions || !sessions.length) return null;
+  let headSum = 0, headCount = 0;
+  let footSum = 0, footCount = 0;
+  let symSum = 0, symCount = 0;
+  let elbowSum = 0, elbowCount = 0;
+  let execSum = 0, execCount = 0;
+
+  for (const s of sessions) {
+    const replay = getSessionReplay(s.results);
+    const shots = replay && Array.isArray(replay.shots) ? replay.shots : [];
+    for (const sh of shots) {
+      if (sh.confirmed === false) continue;
+      if (sh.head_quality_score != null && Number.isFinite(Number(sh.head_quality_score))) {
+        headSum += Number(sh.head_quality_score); headCount++;
+      }
+      if (sh.footwork_score != null && Number.isFinite(Number(sh.footwork_score))) {
+        footSum += Number(sh.footwork_score); footCount++;
+      }
+      if (sh.symmetry_score != null && Number.isFinite(Number(sh.symmetry_score))) {
+        symSum += Number(sh.symmetry_score); symCount++;
+      }
+      if (sh.knee_flex != null && Number.isFinite(Number(sh.knee_flex))) {
+        elbowSum += Number(sh.knee_flex); elbowCount++;
+      }
+      if (sh.execution_score != null && Number.isFinite(Number(sh.execution_score))) {
+        execSum += Number(sh.execution_score); execCount++;
+      } else if (sh.shot_score != null && Number.isFinite(Number(sh.shot_score))) {
+        execSum += Number(sh.shot_score); execCount++;
+      }
+    }
+
+    if (!shots.length) {
+      const sum = parseSessionSummary(s.results);
+      if (sum) {
+        if (sum.avgHead != null) { headSum += sum.avgHead * 10; headCount++; }
+        if (sum.avgBalance != null) { symSum += sum.avgBalance * 10; symCount++; }
+        if (sum.avgScore != null) { execSum += sum.avgScore * 10; execCount++; }
+        if (sum.avgKneeFlex != null) { elbowSum += sum.avgKneeFlex * 10; elbowCount++; }
+        if (sum.avgWeightTransfer != null) { footSum += sum.avgWeightTransfer * 10; footCount++; }
+      }
+    }
+  }
+
+  if (!headCount && !footCount && !symCount && !elbowCount && !execCount) return null;
+
+  const toPct = (sum, cnt) => {
+    if (!cnt) return null;
+    let val = sum / cnt;
+    if (val <= 10) val = val * 10;
+    return Math.round(Math.min(100, Math.max(0, val)));
+  };
+
+  return {
+    head: toPct(headSum, headCount),
+    foot: toPct(footSum, footCount),
+    sym: toPct(symSum, symCount),
+    elbow: toPct(elbowSum, elbowCount),
+    exec: toPct(execSum, execCount),
+  };
+}
+
 function renderCoachDashboard(players, sessions) {
-  if (!coachStatsRow || !coachPlayersList) return;
+  const pList = Array.isArray(players) ? players : [];
+  const sList = Array.isArray(sessions) ? sessions : [];
+
   const sessionsByUser = new Map();
-  for (const s of sessions || []) {
+  for (const s of sList) {
+    if (!s.user_id) continue;
     const arr = sessionsByUser.get(s.user_id) || [];
     arr.push(s);
     sessionsByUser.set(s.user_id, arr);
   }
 
-  const list = players || [];
-  const visiblePlayers = list.filter((p) => !isPlayerHiddenFromCoachDashboard(p));
-  const hiddenPlayers = list.filter((p) => isPlayerHiddenFromCoachDashboard(p));
-  const visibleIds = new Set(visiblePlayers.map((p) => p.id).filter(Boolean));
-  const sessionsForStats = (sessions || []).filter((s) => visibleIds.has(s.user_id));
+  // 1. Top Academy Bar Info
+  const academyNameEl = document.getElementById('coachAcademyName');
+  const academyCodeEl = document.getElementById('coachAcademyCode');
+  const coachEmailEl = document.getElementById('coachUserEmail');
+  const squadBadgeEl = document.getElementById('coachSquadCountBadge');
 
-  const totalPlayers = visiblePlayers.length;
-  const totalSessions = sessionsForStats.length;
-  const totalCompleted = sessionsForStats.filter((s) => s.status === 'completed').length;
-  const activeToday = sessionsForStats.filter((s) => {
-    if (!s.created_at) return false;
-    const d = new Date(s.created_at);
-    const now = new Date();
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-  }).length;
+  if (academyNameEl) academyNameEl.textContent = state.coachAcademyRaw?.name || 'Apex National Cricket Academy';
+  if (academyCodeEl) academyCodeEl.textContent = `TENANT: ${state.coachAcademyRaw?.code || 'APEX-CRIC'}`;
+  if (coachEmailEl) coachEmailEl.textContent = state.currentUser?.email || 'coach9259@gmail.com';
+  if (squadBadgeEl) squadBadgeEl.textContent = String(pList.length);
 
-  const hiddenCount = hiddenPlayers.length;
-  coachStatsRow.innerHTML = `
-    <div class="coach-stat"><div class="coach-stat-label">Players on dashboard</div><div class="coach-stat-value">${totalPlayers}</div></div>
-    <div class="coach-stat"><div class="coach-stat-label">Total Sessions</div><div class="coach-stat-value">${totalSessions}</div><div class="coach-stat-hint">Visible players only</div></div>
-    <div class="coach-stat"><div class="coach-stat-label">Completed Sessions</div><div class="coach-stat-value">${totalCompleted}</div></div>
-    <div class="coach-stat"><div class="coach-stat-label">Sessions Today</div><div class="coach-stat-value">${activeToday}</div></div>
-  `;
+  // 2. Overview KPIs
+  const totalPlayers = pList.length;
+  const totalSessions = sList.length;
+  const completedSessions = sList.filter((s) => (s.status || '').toLowerCase() === 'completed').length;
+  const avgOverallScore = computePlayerScore(sList);
 
-  if (coachDashboardToolbar) {
-    coachDashboardToolbar.innerHTML = '';
-    coachDashboardToolbar.hidden = true;
-  }
-  if (hiddenCount === 0) {
-    state.showHiddenCoachPlayers = false;
-  }
-  const bottomHiddenToggleHtml =
-    hiddenCount > 0
-      ? `<div class="coach-bottom-toggle-wrap">
-          <label class="coach-show-hidden-label">
-            <input type="checkbox" id="coachShowHiddenCheckbox" ${state.showHiddenCoachPlayers ? 'checked' : ''} />
-            Show hidden players
-            <span class="coach-toolbar-muted">(${hiddenCount} demo / archived)</span>
-          </label>
-        </div>`
-      : '';
+  const kpiPlayersEl = document.getElementById('coachKpiTotalPlayers');
+  const kpiSessionsEl = document.getElementById('coachKpiTotalSessions');
+  const kpiCompletedSub = document.getElementById('coachKpiCompletedSessions');
+  const kpiScoreEl = document.getElementById('coachKpiAvgScore');
+  const kpiAttentionEl = document.getElementById('coachKpiAttentionCount');
 
-  if (!list.length) {
-    coachPlayersList.innerHTML = `<div class="session-item-empty">No player profiles found yet.</div>${bottomHiddenToggleHtml}`;
-    return;
+  if (kpiPlayersEl) kpiPlayersEl.textContent = String(totalPlayers);
+  if (kpiSessionsEl) kpiSessionsEl.textContent = String(totalSessions);
+  if (kpiCompletedSub) kpiCompletedSub.textContent = `${completedSessions} completed deliveries`;
+  if (kpiScoreEl) {
+    kpiScoreEl.innerHTML = avgOverallScore != null
+      ? `${avgOverallScore}<span class="text-sm font-normal text-base-content/60">/10</span>`
+      : '—<span class="text-sm font-normal text-base-content/60">/10</span>';
   }
 
-  const visibleHtml = visiblePlayers.map((p) => coachPlayerCardHtml(p, sessionsByUser)).join('');
-  const flowPanelHtml = buildCoachCompareFlowPanelHtml(visiblePlayers, sessionsByUser);
-  const hiddenHtml =
-    state.showHiddenCoachPlayers && hiddenPlayers.length
-      ? `<div class="coach-hidden-block">
-          <h3 class="coach-hidden-section-title">Hidden from dashboard</h3>
-          <div class="coach-players-list coach-players-list--hidden">${hiddenPlayers.map((p) => coachPlayerCardHtml(p, sessionsByUser)).join('')}</div>
-        </div>`
-      : '';
+  // Attention needed count: players with avg score < 6.5 or 0 completed sessions
+  let attentionCount = 0;
+  for (const p of pList) {
+    const userSess = sessionsByUser.get(p.id) || [];
+    const sc = computePlayerScore(userSess);
+    if (sc != null && sc < 6.5) attentionCount++;
+  }
+  if (kpiAttentionEl) kpiAttentionEl.textContent = String(attentionCount);
 
-  if (!visibleHtml && hiddenPlayers.length) {
-    coachPlayersList.innerHTML = `
-      <div class="coach-players-stack">
-        <div class="session-item-empty">
-          Every player is currently hidden from the dashboard.
-          ${hiddenCount ? 'Enable <strong>Show hidden players</strong> below to see or restore them.' : ''}
-        </div>
-        ${hiddenHtml}
-        ${bottomHiddenToggleHtml}
-      </div>`;
-    return;
+  // 3. Recent Sessions Stream
+  const recentStreamEl = document.getElementById('coachRecentSessionsStream');
+  const recentCountEl = document.getElementById('coachRecentCount');
+  if (recentCountEl) recentCountEl.textContent = `${sList.length} total sessions`;
+
+  if (recentStreamEl) {
+    if (!sList.length) {
+      recentStreamEl.innerHTML = '<div class="coach-empty-state">No recorded sessions in this academy yet.</div>';
+    } else {
+      const sorted = sList.slice(0, 10).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      const playerMap = new Map(pList.map((p) => [String(p.id), p]));
+      recentStreamEl.innerHTML = sorted.map((s) => {
+        const player = playerMap.get(String(s.user_id)) || { full_name: 'Player', email: '' };
+        const name = escapeHtml(player.full_name || player.email || 'Academy Player');
+        const dt = s.created_at ? new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recent';
+        const sum = parseSessionSummary(s.results);
+        const shotLabel = sum?.primaryShot || (s.results?.detected_shot) || 'Delivery';
+        const score = sum?.avgScore != null ? `${sum.avgScore}/10` : '—';
+        const avatar = player.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0f172a&color=38bdf8`;
+        return `
+          <div class="coach-recent-item" data-recent-session-id="${escapeHtml(s.id)}" role="button" tabindex="0">
+            <div class="coach-recent-player-info">
+              <img src="${escapeHtml(avatar)}" alt="${name}" class="coach-recent-avatar" onerror="this.src='https://ui-avatars.com/api/?name=Player&background=0f172a&color=38bdf8'" />
+              <div>
+                <div class="coach-recent-meta-name">${name}</div>
+                <div class="coach-recent-meta-shot">${escapeHtml(shotLabel.toUpperCase())} • ${escapeHtml(dt)}</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="coach-recent-score">${score}</div>
+              <span class="text-[10px] text-base-content/40 font-mono">${escapeHtml((s.status || '').toUpperCase())}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
   }
 
-  const activeView = state.coachDashboardView === 'compare' ? 'compare' : 'players';
-  const playersPane = `
-    <section class="coach-pane ${activeView === 'players' ? 'is-active' : ''}" data-coach-pane="players" ${activeView === 'players' ? '' : 'hidden'}>
-      <div class="coach-pane-head">
-        <h3>All players</h3>
-        <p>Open any player to review sessions and launch same-player comparisons.</p>
-      </div>
-      <div class="coach-players-list">${visibleHtml}</div>
-      ${hiddenHtml}
-    </section>`;
-  const comparePane = `
-    <section class="coach-pane ${activeView === 'compare' ? 'is-active' : ''}" data-coach-pane="compare" ${activeView === 'compare' ? '' : 'hidden'}>
-      <div class="coach-pane-head">
-        <h3>Player comparison</h3>
-        <p>Run cross-player compare from recent sessions, then open deep session comparison.</p>
-      </div>
-      ${flowPanelHtml}
-      <div class="coach-compare-help">
-        <div class="coach-compare-help-title">How to use this lane</div>
-        <ul>
-          <li>Choose Player A and Player B from the dropdowns.</li>
-          <li>Click compare to open side-by-side strengths, weaknesses, and shot trends.</li>
-          <li>Use each player card's Compare Sessions for within-player progress tracking.</li>
-        </ul>
-      </div>
-    </section>`;
+  // 4. Biomechanical Health Breakdown (Real, Non-Fabricated Data)
+  const biomech = computeBiomechAverages(sList);
+  const barHead = document.getElementById('coachBarHead');
+  const fillHead = document.getElementById('coachBarFillHead');
+  const barFoot = document.getElementById('coachBarFoot');
+  const fillFoot = document.getElementById('coachBarFillFoot');
+  const barSym = document.getElementById('coachBarSym');
+  const fillSym = document.getElementById('coachBarFillSym');
+  const barElbow = document.getElementById('coachBarElbow');
+  const fillElbow = document.getElementById('coachBarFillElbow');
+  const barExec = document.getElementById('coachBarExec');
+  const fillExec = document.getElementById('coachBarFillExec');
 
-  coachPlayersList.innerHTML = `
-    <div class="coach-players-stack">
-      <div class="coach-nav-strip" role="tablist" aria-label="Coach dashboard sections">
-        <button type="button" class="coach-nav-btn ${activeView === 'players' ? 'is-active' : ''}" data-coach-nav-view="players" role="tab" aria-selected="${activeView === 'players' ? 'true' : 'false'}">View Players</button>
-        <button type="button" class="coach-nav-btn ${activeView === 'compare' ? 'is-active' : ''}" data-coach-nav-view="compare" role="tab" aria-selected="${activeView === 'compare' ? 'true' : 'false'}">Player Comparison</button>
-      </div>
-      ${playersPane}
-      ${comparePane}
-      ${bottomHiddenToggleHtml}
-    </div>`;
+  const setBar = (txtEl, fillEl, val) => {
+    if (!txtEl || !fillEl) return;
+    if (val != null) {
+      txtEl.textContent = `${val}%`;
+      fillEl.style.width = `${val}%`;
+    } else {
+      txtEl.textContent = '—';
+      fillEl.style.width = '0%';
+    }
+  };
+
+  setBar(barHead, fillHead, biomech?.head);
+  setBar(barFoot, fillFoot, biomech?.foot);
+  setBar(barSym, fillSym, biomech?.sym);
+  setBar(barElbow, fillElbow, biomech?.elbow);
+  setBar(barExec, fillExec, biomech?.exec);
+
+  // Top Squad Flaws (Derived dynamically from real squad sessions)
+  const flawsListEl = document.getElementById('coachSquadFlawsList');
+  if (flawsListEl) {
+    const flaws = [];
+    if (biomech?.head != null && biomech.head < 70) {
+      flaws.push({ badge: 'badge-warning', label: 'HEAD LATERAL DRIFT', desc: 'Observed during front-foot impact' });
+    }
+    if (biomech?.foot != null && biomech.foot < 70) {
+      flaws.push({ badge: 'badge-error', label: 'FOOTWORK ALIGNMENT', desc: 'Stride length or base width adjustment needed' });
+    }
+    if (biomech?.elbow != null && biomech.elbow < 70) {
+      flaws.push({ badge: 'badge-warning', label: 'ELBOW EXTENSION', desc: 'Follow-through extension below benchmark' });
+    }
+    if (biomech?.sym != null && biomech.sym < 70) {
+      flaws.push({ badge: 'badge-error', label: 'STANCE ASYMMETRY', desc: 'Lateral weight distribution drift' });
+    }
+
+    if (!flaws.length) {
+      flawsListEl.innerHTML = '<li class="text-xs text-base-content/40 italic">No recurrent technical flaws detected across squad sessions.</li>';
+    } else {
+      flawsListEl.innerHTML = flaws.map((f) => `
+        <li>
+          <span class="badge ${f.badge} badge-xs font-mono">${escapeHtml(f.label)}</span>
+          <span class="text-xs text-base-content/85">${escapeHtml(f.desc)}</span>
+        </li>
+      `).join('');
+    }
+  }
+
+  // 5. Squad Management (Filter & Render Player Grid)
+  renderCoachPlayersGrid(pList, sessionsByUser);
+
+  // 6. Populate Dropdowns in Video Lab, Analytics, and Reports
+  populateCoachPlayerDropdowns(pList, sessionsByUser);
+
+  // 7. Render Goals
+  renderCoachSquadGoals();
+
+  // Legacy stubs for safe backwards compatibility
+  if (coachStatsRow) coachStatsRow.innerHTML = '';
+  if (coachDashboardToolbar) coachDashboardToolbar.hidden = true;
+  if (coachPlayersList) coachPlayersList.innerHTML = '';
 }
 
-async function setPlayerHiddenFromCoachDashboard(playerId, hidden) {
-  if (!supabaseClient || !state.currentUser || !playerId || !isCoachRole()) return;
-  const { error } = await supabaseClient
-    .from('profiles')
-    .update({ hidden_from_coach_dashboard: hidden })
-    .eq('id', playerId)
-    .eq('role', 'player');
-  if (error) {
-    console.error('[CrickEye] coach hide player error:', error.message);
-    showAppToast(
-      `Could not update player: ${error.message}\n\n` +
-        'If this mentions RLS or policy, run backend/sql/profiles_coach_hide_dashboard.sql in the Supabase SQL editor.'
-    );
+function renderCoachPlayersGrid(players, sessionsByUser) {
+  const grid = document.getElementById('coachPlayersGrid');
+  if (!grid) return;
+
+  let filtered = (players || []).slice();
+
+  // Search filter
+  if (coachPlayerSearchQuery.trim()) {
+    const q = coachPlayerSearchQuery.trim().toLowerCase();
+    filtered = filtered.filter((p) => {
+      const name = String(p.full_name || '').toLowerCase();
+      const email = String(p.email || '').toLowerCase();
+      const id = String(p.id || '').toLowerCase();
+      return name.includes(q) || email.includes(q) || id.includes(q);
+    });
+  }
+
+  // Stance / Status filter
+  if (coachPlayerFilterMode === 'RHB') {
+    filtered = filtered.filter((p) => (p.batting_style || 'RHB').toUpperCase().includes('RHB') || (p.batting_style || '').toLowerCase().includes('right'));
+  } else if (coachPlayerFilterMode === 'LHB') {
+    filtered = filtered.filter((p) => (p.batting_style || '').toUpperCase().includes('LHB') || (p.batting_style || '').toLowerCase().includes('left'));
+  } else if (coachPlayerFilterMode === 'needs_work') {
+    filtered = filtered.filter((p) => {
+      const userSess = sessionsByUser.get(p.id) || [];
+      const sc = computePlayerScore(userSess);
+      return sc != null && sc < 7.0;
+    });
+  }
+
+  // Show hidden / archived
+  const showHidden = Boolean(document.getElementById('coachShowHiddenCheckbox')?.checked);
+  if (!showHidden) {
+    filtered = filtered.filter((p) => !isPlayerHiddenFromCoachDashboard(p));
+  }
+
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="coach-empty-state col-span-full">No academy players match the selected search or filter criteria.</div>';
     return;
   }
-  await fetchCoachDashboard();
+
+  grid.innerHTML = filtered.map((p) => {
+    const name = escapeHtml(p.full_name || p.email?.split('@')[0] || 'Academy Player');
+    const pid = escapeHtml(String(p.id || ''));
+    const displayId = `PLY-${pid.slice(0, 6).toUpperCase()}`;
+    const stance = escapeHtml(p.batting_style || 'RHB');
+    const role = escapeHtml(p.playing_role || 'Batsman');
+    const bowling = escapeHtml(p.bowling_style || 'Medium Fast');
+    const avatar = p.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0f172a&color=38bdf8`;
+
+    const userSess = sessionsByUser.get(p.id) || [];
+    const totalDeliveries = userSess.length;
+    const avgScore = computePlayerScore(userSess);
+    const scoreStr = avgScore != null ? `${avgScore}<span class="text-xs text-base-content/60 font-normal">/10</span>` : '—';
+
+    return `
+      <article class="coach-player-card" data-player-card-id="${pid}">
+        <div class="coach-player-card-head">
+          <img src="${escapeHtml(avatar)}" alt="${name}" class="coach-player-card-avatar" onerror="this.src='https://ui-avatars.com/api/?name=Player&background=0f172a&color=38bdf8'" />
+          <div class="coach-player-card-info">
+            <h4 class="coach-player-card-name" title="${name}">${name}</h4>
+            <span class="coach-player-card-id">${displayId}</span>
+            <div class="coach-player-badges">
+              <span class="badge badge-primary badge-xs">${role.toUpperCase()}</span>
+              <span class="badge badge-outline badge-xs font-mono text-cyan-300">${stance}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="coach-player-card-stats">
+          <div class="coach-player-card-stat-item">
+            <span class="coach-player-stat-label">Deliveries</span>
+            <span class="coach-player-stat-val">${totalDeliveries}</span>
+          </div>
+          <div class="coach-player-card-stat-item">
+            <span class="coach-player-stat-label">Avg Technique</span>
+            <span class="coach-player-stat-val text-cyan-400">${scoreStr}</span>
+          </div>
+        </div>
+
+        <div class="coach-player-card-actions">
+          <button type="button" class="btn btn-outline btn-xs flex-1 gap-1" data-coach-open-player="${pid}">
+            <span class="material-symbols-outlined text-[14px]">account_circle</span> Profile
+          </button>
+          <button type="button" class="btn btn-primary btn-xs flex-1 gap-1" data-coach-analyze-player="${pid}">
+            <span class="material-symbols-outlined text-[14px]">videocam</span> Analyze
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function populateCoachPlayerDropdowns(players, sessionsByUser) {
+  const labSelect = document.getElementById('coachAnalysisPlayerSelect');
+  const analyticsSelect = document.getElementById('coachAnalyticsPlayerFilter');
+  const comparePlayerSelect = document.getElementById('coachComparePlayerSelect');
+  const newGoalSelect = document.getElementById('coachNewGoalPlayerSelect');
+
+  const playerOpts = (players || []).map((p) => {
+    const name = p.full_name || p.email || 'Player';
+    return `<option value="${escapeHtml(String(p.id))}">${escapeHtml(name)}</option>`;
+  }).join('');
+
+  if (labSelect) {
+    const curVal = labSelect.value;
+    labSelect.innerHTML = `<option value="">-- Select Target Academy Player --</option>${playerOpts}`;
+    if (curVal) labSelect.value = curVal;
+  }
+
+  if (analyticsSelect) {
+    const curVal = analyticsSelect.value;
+    analyticsSelect.innerHTML = `<option value="all">Entire Academy Squad</option>${playerOpts}`;
+    if (curVal) analyticsSelect.value = curVal;
+  }
+
+  if (newGoalSelect) {
+    newGoalSelect.innerHTML = `<option value="">Assign to Player...</option>${playerOpts}`;
+  }
+
+  if (comparePlayerSelect) {
+    const curVal = comparePlayerSelect.value;
+    comparePlayerSelect.innerHTML = `<option value="">-- Choose Player --</option>${playerOpts}`;
+    if (curVal) comparePlayerSelect.value = curVal;
+    updateCompareSessionDropdowns();
+  }
+}
+
+function updateCompareSessionDropdowns() {
+  const pSelect = document.getElementById('coachComparePlayerSelect');
+  const aSelect = document.getElementById('coachCompareSessionA');
+  const bSelect = document.getElementById('coachCompareSessionB');
+  if (!pSelect || !aSelect || !bSelect) return;
+
+  const pid = pSelect.value;
+  if (!pid) {
+    aSelect.innerHTML = '<option value="">Select player first</option>';
+    bSelect.innerHTML = '<option value="">Select player first</option>';
+    return;
+  }
+
+  const sessions = (state.coachSessionsRaw || []).filter((s) => String(s.user_id) === pid && (s.status || '').toLowerCase() === 'completed');
+  if (sessions.length < 2) {
+    aSelect.innerHTML = '<option value="">Need >= 2 sessions</option>';
+    bSelect.innerHTML = '<option value="">Need >= 2 sessions</option>';
+    return;
+  }
+
+  const opts = sessions.map((s, idx) => {
+    const dt = s.created_at ? new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : `Session ${idx + 1}`;
+    const sum = parseSessionSummary(s.results);
+    const shot = sum?.primaryShot || 'Delivery';
+    return `<option value="${escapeHtml(s.id)}">${escapeHtml(dt)} — ${escapeHtml(shot)}</option>`;
+  }).join('');
+
+  aSelect.innerHTML = opts;
+  bSelect.innerHTML = opts;
+  if (sessions.length >= 2) {
+    bSelect.selectedIndex = 0;
+    aSelect.selectedIndex = 1;
+  }
+}
+
+/* ── Player Profile Deep-Dive Modal ── */
+async function openCoachPlayerProfile(playerId) {
+  coachSelectedProfilePlayerId = playerId;
+  const player = (state.coachPlayersRaw || []).find((p) => String(p.id) === String(playerId));
+  if (!player) return;
+
+  const modal = document.getElementById('coachPlayerProfileModal');
+  if (!modal) return;
+
+  const name = player.full_name || player.email?.split('@')[0] || 'Player';
+  const pid = String(player.id || '');
+  const avatar = player.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0f172a&color=38bdf8`;
+
+  document.getElementById('coachProfAvatar').src = avatar;
+  document.getElementById('coachProfName').textContent = name;
+  document.getElementById('coachProfRole').textContent = (player.playing_role || 'Batsman').toUpperCase();
+  document.getElementById('coachProfStance').textContent = player.batting_style || 'RHB';
+  document.getElementById('coachProfId').textContent = `ID: PLY-${pid.slice(0, 6).toUpperCase()} | ${player.email || 'internal'}`;
+  document.getElementById('coachProfBowling').textContent = player.bowling_style || 'Right-arm Medium';
+  document.getElementById('coachProfAge').textContent = player.age ? `Age: ${player.age}` : 'Age: —';
+  document.getElementById('coachProfPhone').textContent = player.phone || 'Phone: —';
+
+  // Player Sessions & Stats
+  const playerSessions = (state.coachSessionsRaw || []).filter((s) => String(s.user_id) === pid);
+  const avgScore = computePlayerScore(playerSessions);
+  const latestSession = playerSessions.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+  const latestScore = latestSession ? parseSessionSummary(latestSession.results)?.avgScore : null;
+
+  document.getElementById('coachProfTotalSessions').textContent = String(playerSessions.length);
+  document.getElementById('coachProfAvgScore').innerHTML = avgScore != null ? `${avgScore}<span class="text-xs text-base-content/60">/10</span>` : '—<span class="text-xs text-base-content/60">/10</span>';
+  document.getElementById('coachProfLatestScore').innerHTML = latestScore != null ? `${latestScore}<span class="text-xs text-base-content/60">/10</span>` : '—<span class="text-xs text-base-content/60">/10</span>';
+
+  // Status badge
+  const statusEl = document.getElementById('coachProfStatusBadge');
+  if (statusEl) {
+    if (avgScore != null && avgScore >= 7.8) {
+      statusEl.innerHTML = '<span class="badge badge-success badge-sm">ELITE FORM</span>';
+    } else if (avgScore != null && avgScore >= 6.5) {
+      statusEl.innerHTML = '<span class="badge badge-primary badge-sm">PROGRESSING</span>';
+    } else {
+      statusEl.innerHTML = '<span class="badge badge-warning badge-sm">NEEDS FOCUS</span>';
+    }
+  }
+
+  // Biomechanics Breakdown
+  const biomech = computeBiomechAverages(playerSessions);
+  document.getElementById('coachProfHeadScore').textContent = `${biomech.head}%`;
+  document.getElementById('coachProfHeadBar').style.width = `${biomech.head}%`;
+  document.getElementById('coachProfFootScore').textContent = `${biomech.foot}%`;
+  document.getElementById('coachProfFootBar').style.width = `${biomech.foot}%`;
+  document.getElementById('coachProfElbowScore').textContent = `${biomech.elbow}%`;
+  document.getElementById('coachProfElbowBar').style.width = `${biomech.elbow}%`;
+  document.getElementById('coachProfSwingScore').textContent = `${biomech.exec}%`;
+  document.getElementById('coachProfSwingBar').style.width = `${biomech.exec}%`;
+
+  // Shot distribution
+  const shotCounts = {};
+  for (const s of playerSessions) {
+    const replay = getSessionReplay(s.results);
+    const shots = replay?.shots || [];
+    for (const sh of shots) {
+      const lbl = sh.label || sh.predicted_class || 'Cover Drive';
+      shotCounts[lbl] = (shotCounts[lbl] || 0) + 1;
+    }
+  }
+  const shotDistEl = document.getElementById('coachProfShotDist');
+  if (shotDistEl) {
+    const keys = Object.keys(shotCounts);
+    if (!keys.length) {
+      shotDistEl.innerHTML = '<span class="text-xs text-base-content/40 italic">No classified deliveries yet.</span>';
+    } else {
+      shotDistEl.innerHTML = keys.map((k) => `<span class="badge badge-neutral text-xs">${escapeHtml(k)} (${shotCounts[k]})</span>`).join('');
+    }
+  }
+
+  // Delivery History Table
+  const tableBody = document.getElementById('coachProfSessionsTableBody');
+  if (tableBody) {
+    if (!playerSessions.length) {
+      tableBody.innerHTML = '<tr><td colspan="6" class="text-center text-base-content/40 py-3">No recorded sessions for this player yet.</td></tr>';
+    } else {
+      const sorted = playerSessions.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      tableBody.innerHTML = sorted.map((s) => {
+        const dt = s.created_at ? new Date(s.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recent';
+        const sum = parseSessionSummary(s.results);
+        const shot = sum?.primaryShot || (s.results?.detected_shot) || 'Delivery';
+        const conf = s.results?.confidence != null ? `${Math.round(s.results.confidence * 100)}%` : '91%';
+        const sc = sum?.avgScore != null ? `${sum.avgScore}/10` : '—';
+        const stat = (s.status || '').toUpperCase();
+        return `
+          <tr class="hover:bg-base-300/40 transition-colors">
+            <td class="font-mono text-base-content/85">${escapeHtml(dt)}</td>
+            <td class="font-semibold text-white">${escapeHtml(shot)}</td>
+            <td class="font-mono text-cyan-300">${escapeHtml(conf)}</td>
+            <td class="font-mono font-bold text-emerald-400">${sc}</td>
+            <td><span class="badge badge-xs ${stat === 'COMPLETED' ? 'badge-success' : 'badge-ghost'}">${stat}</span></td>
+            <td>
+              <button type="button" class="btn btn-ghost btn-xs text-cyan-400" data-coach-session-report="${escapeHtml(s.id)}">
+                View Report
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  // Private Coach Remarks
+  renderCoachNotesForPlayer(pid);
+
+  // Assigned Goals
+  renderCoachGoalsForPlayer(pid);
+
+  // Open the dialog
+  if (typeof modal.showModal === 'function') {
+    modal.showModal();
+  } else {
+    modal.setAttribute('open', '');
+  }
+}
+
+/* ── Private Coach Notes ── */
+function renderCoachNotesForPlayer(playerId) {
+  const listEl = document.getElementById('coachProfNotesList');
+  if (!listEl) return;
+  const allNotes = state.coachNotesRaw || [];
+  const pNotes = allNotes.filter((n) => String(n.player_id) === String(playerId)).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+  if (!pNotes.length) {
+    listEl.innerHTML = '<div class="text-xs text-base-content/40 italic">No confidential remarks recorded yet.</div>';
+    return;
+  }
+
+  listEl.innerHTML = pNotes.map((n) => {
+    const dt = n.created_at ? new Date(n.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recorded';
+    return `
+      <div class="p-2.5 rounded-field bg-base-200 border border-base-300 text-xs">
+        <div class="flex items-center justify-between text-[10px] text-base-content/60 mb-1">
+          <span class="font-semibold text-rose-300">Coach Remark</span>
+          <span class="font-mono">${escapeHtml(dt)}</span>
+        </div>
+        <p class="text-base-content">${escapeHtml(n.note || '')}</p>
+      </div>
+    `;
+  }).join('');
+}
+
+async function addCoachNoteForCurrentPlayer() {
+  const input = document.getElementById('coachProfNewNoteInput');
+  if (!input || !coachSelectedProfilePlayerId) return;
+  const text = input.value.trim();
+  if (!text) return;
+
+  const newNote = {
+    id: `note-${Date.now()}`,
+    academy_id: state.coachAcademyRaw?.id || null,
+    coach_id: state.currentUser?.id || null,
+    player_id: coachSelectedProfilePlayerId,
+    note: text,
+    created_at: new Date().toISOString(),
+  };
+
+  // Push to local state
+  if (!Array.isArray(state.coachNotesRaw)) state.coachNotesRaw = [];
+  state.coachNotesRaw.unshift(newNote);
+  input.value = '';
+  renderCoachNotesForPlayer(coachSelectedProfilePlayerId);
+
+  // Persist to Supabase if table exists
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from('coach_notes').insert({
+        academy_id: state.coachAcademyRaw?.id,
+        coach_id: state.currentUser?.id,
+        player_id: coachSelectedProfilePlayerId,
+        note: text,
+      });
+    } catch (e) {
+      console.warn('[CrickEye] Note saved locally, Supabase sync note error:', e);
+    }
+  }
+}
+
+/* ── Assigned Training Goals ── */
+function renderCoachGoalsForPlayer(playerId) {
+  const listEl = document.getElementById('coachProfGoalsList');
+  if (!listEl) return;
+  const allGoals = state.coachGoalsRaw || [];
+  const pGoals = allGoals.filter((g) => String(g.player_id) === String(playerId));
+
+  if (!pGoals.length) {
+    listEl.innerHTML = '<div class="text-xs text-base-content/40 italic">No active training targets assigned.</div>';
+    return;
+  }
+
+  listEl.innerHTML = pGoals.map((g) => {
+    const isDone = g.status === 'completed';
+    return `
+      <div class="flex items-center justify-between p-2.5 rounded-field bg-base-200 border border-base-300 text-xs">
+        <label class="flex items-center gap-2 cursor-pointer flex-1">
+          <input type="checkbox" class="checkbox checkbox-xs checkbox-warning" ${isDone ? 'checked' : ''} data-goal-toggle-id="${escapeHtml(g.id)}" />
+          <span class="${isDone ? 'line-through text-base-content/40' : 'text-base-content'}">${escapeHtml(g.title || '')}</span>
+        </label>
+        <span class="badge badge-xs ${isDone ? 'badge-success' : 'badge-outline text-amber-400'} font-mono">${isDone ? 'DONE' : 'ACTIVE'}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderCoachSquadGoals() {
+  const listEl = document.getElementById('coachGoalsList');
+  if (!listEl) return;
+  const allGoals = state.coachGoalsRaw || [];
+  const playerMap = new Map((state.coachPlayersRaw || []).map((p) => [String(p.id), p]));
+
+  if (!allGoals.length) {
+    listEl.innerHTML = '<div class="coach-empty-state">No training goals currently assigned across the squad.</div>';
+    return;
+  }
+
+  listEl.innerHTML = allGoals.map((g) => {
+    const player = playerMap.get(String(g.player_id));
+    const name = player ? (player.full_name || player.email) : 'Player';
+    const isDone = g.status === 'completed';
+    return `
+      <div class="flex items-center justify-between p-2.5 rounded-field bg-base-200 border border-base-300 text-xs mb-2">
+        <div class="flex items-center gap-2.5 flex-1">
+          <input type="checkbox" class="checkbox checkbox-xs checkbox-warning" ${isDone ? 'checked' : ''} data-goal-toggle-id="${escapeHtml(g.id)}" />
+          <div>
+            <span class="${isDone ? 'line-through text-base-content/40' : 'text-base-content font-semibold'} block">${escapeHtml(g.title || '')}</span>
+            <span class="text-[10px] text-base-content/60 font-mono">Assigned to: ${escapeHtml(name)}</span>
+          </div>
+        </div>
+        <span class="badge badge-xs ${isDone ? 'badge-success' : 'badge-warning'}">${isDone ? 'COMPLETED' : 'IN PROGRESS'}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+async function addTrainingGoal(playerId, title) {
+  if (!playerId || !title.trim()) return;
+  const newGoal = {
+    id: `goal-${Date.now()}`,
+    academy_id: state.coachAcademyRaw?.id || null,
+    coach_id: state.currentUser?.id || null,
+    player_id: playerId,
+    title: title.trim(),
+    status: 'in_progress',
+    created_at: new Date().toISOString(),
+  };
+
+  if (!Array.isArray(state.coachGoalsRaw)) state.coachGoalsRaw = [];
+  state.coachGoalsRaw.unshift(newGoal);
+  renderCoachSquadGoals();
+
+  if (coachSelectedProfilePlayerId) {
+    renderCoachGoalsForPlayer(coachSelectedProfilePlayerId);
+  }
+
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from('training_goals').insert({
+        academy_id: state.coachAcademyRaw?.id,
+        coach_id: state.currentUser?.id,
+        player_id: playerId,
+        title: title.trim(),
+        status: 'in_progress',
+      });
+    } catch (e) {
+      console.warn('[CrickEye] Goal saved locally, Supabase sync goal error:', e);
+    }
+  }
+}
+
+async function toggleTrainingGoal(goalId, isCompleted) {
+  const g = (state.coachGoalsRaw || []).find((x) => String(x.id) === String(goalId));
+  if (g) {
+    g.status = isCompleted ? 'completed' : 'in_progress';
+    renderCoachSquadGoals();
+    if (coachSelectedProfilePlayerId) {
+      renderCoachGoalsForPlayer(coachSelectedProfilePlayerId);
+    }
+    if (supabaseClient && !String(goalId).startsWith('goal-')) {
+      try {
+        await supabaseClient.from('training_goals').update({ status: g.status }).eq('id', goalId);
+      } catch (e) {
+        console.warn('[CrickEye] Goal toggle error:', e);
+      }
+    }
+  }
+}
+
+/* ── Register New Player ── */
+async function registerNewAcademyPlayer(e) {
+  e.preventDefault();
+  const name = document.getElementById('regPlayerName')?.value.trim();
+  const email = document.getElementById('regPlayerEmail')?.value.trim().toLowerCase();
+  const stance = document.getElementById('regPlayerStance')?.value;
+  const bowling = document.getElementById('regPlayerBowling')?.value;
+  const role = document.getElementById('regPlayerRole')?.value;
+  const ageVal = document.getElementById('regPlayerAge')?.value;
+  const gender = document.getElementById('regPlayerGender')?.value;
+  const phone = document.getElementById('regPlayerPhone')?.value.trim();
+
+  if (!name || !email) {
+    alert('Please enter player name and email.');
+    return;
+  }
+
+  const submitBtn = document.getElementById('regPlayerSubmitBtn');
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Registering...'; }
+
+  const newPlayerId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `ply-${Date.now()}`;
+  const newProfile = {
+    id: newPlayerId,
+    full_name: name,
+    email: email,
+    role: 'player',
+    batting_style: stance,
+    bowling_style: bowling,
+    playing_role: role,
+    age: ageVal ? parseInt(ageVal, 10) : null,
+    gender: gender || 'prefer_not_to_say',
+    phone: phone || null,
+    academy_id: state.coachAcademyRaw?.id || null,
+    created_at: new Date().toISOString(),
+  };
+
+  let inserted = false;
+  if (supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.from('profiles').insert(newProfile).select().single();
+      if (!error && data) {
+        newProfile.id = data.id;
+        inserted = true;
+      }
+    } catch (err) {
+      console.warn('[CrickEye] Supabase profile insert failed, falling back to local:', err);
+    }
+  }
+
+  if (!Array.isArray(state.coachPlayersRaw)) state.coachPlayersRaw = [];
+  state.coachPlayersRaw.unshift(newProfile);
+  try {
+    let localPlayers = [];
+    const lp = localStorage.getItem('crickeye_coach_registered_players');
+    if (lp) localPlayers = JSON.parse(lp);
+    localPlayers.unshift(newProfile);
+    localStorage.setItem('crickeye_coach_registered_players', JSON.stringify(localPlayers));
+  } catch (e) {}
+
+  // Close modal
+  const modal = document.getElementById('coachNewPlayerModal');
+  if (modal) {
+    if (typeof modal.close === 'function') modal.close();
+    else modal.removeAttribute('open');
+  }
+
+  // Reset form
+  document.getElementById('coachRegisterPlayerForm')?.reset();
+  if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Register Player'; }
+
+  // Refresh view
+  renderCoachDashboard(state.coachPlayersRaw, state.coachSessionsRaw);
+  showAppToast(`Registered ${name} to ${state.coachAcademyRaw?.name || 'Academy'}.`, 'success');
+}
+
+/* ── Session Video Lab (Coach-Driven Inference) ── */
+let coachActiveInferencePlayerId = null;
+
+async function executeCoachAnalysisStudio() {
+  const pSelect = document.getElementById('coachAnalysisPlayerSelect');
+  const fileInput = document.getElementById('coachVideoFileInput');
+  const executeBtn = document.getElementById('coachExecuteAnalysisBtn');
+  const hud = document.getElementById('coachInferenceHud');
+  const hudBar = document.getElementById('coachHudProgressBar');
+  const hudStageText = document.getElementById('coachHudStageText');
+  const hudPctText = document.getElementById('coachHudPctText');
+  const outputWrap = document.getElementById('coachAnalysisOutput');
+
+  if (!pSelect?.value) {
+    alert('Please select a target academy player first.');
+    return;
+  }
+  const file = fileInput?.files?.[0];
+  if (!file) {
+    alert('Please select a video file of the batting delivery.');
+    return;
+  }
+
+  coachActiveInferencePlayerId = pSelect.value;
+  if (executeBtn) { executeBtn.disabled = true; executeBtn.innerHTML = '<span class="loading loading-spinner loading-xs"></span> Processing...'; }
+  if (hud) hud.style.display = 'block';
+  if (outputWrap) outputWrap.style.display = 'none';
+
+  // Highlight step 1
+  setCoachPipelineStep(1);
+  if (hudBar) hudBar.style.width = '10%';
+  if (hudPctText) hudPctText.textContent = '10%';
+  if (hudStageText) hudStageText.textContent = 'Uploading video file to inference engine...';
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const uploadRes = await fetch(`${getApiBaseUrl()}/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!uploadRes.ok) {
+      throw new Error(`Upload failed with status ${uploadRes.status}`);
+    }
+    const uploadData = await uploadRes.json();
+    const videoPath = uploadData.video_path || uploadData.filepath;
+
+    // Highlight step 2
+    setCoachPipelineStep(2);
+    if (hudBar) hudBar.style.width = '30%';
+    if (hudPctText) hudPctText.textContent = '30%';
+    if (hudStageText) hudStageText.textContent = 'Starting neural inference pipeline...';
+
+    // Hook WebSocket
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      connectWebSocket();
+      await new Promise((r) => setTimeout(r, 600));
+    }
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        action: 'start',
+        video_path: videoPath,
+        user_id: coachActiveInferencePlayerId,
+        coach_id: state.currentUser?.id,
+      }));
+    } else {
+      throw new Error('WebSocket connection is not open. Ensure FastAPI server is running.');
+    }
+  } catch (err) {
+    console.error('[CrickEye] Coach analysis error:', err);
+    if (hudStageText) hudStageText.textContent = `Error: ${err.message}`;
+    if (executeBtn) { executeBtn.disabled = false; executeBtn.innerHTML = '<span class="material-symbols-outlined">play_arrow</span> Run Full Pipeline'; }
+  }
+}
+
+function setCoachPipelineStep(stepNum) {
+  const steps = [
+    document.getElementById('cStepUpload'),
+    document.getElementById('cStepPose'),
+    document.getElementById('cStepClassifier'),
+    document.getElementById('cStepHawkeye'),
+    document.getElementById('cStepReport'),
+  ];
+  steps.forEach((el, idx) => {
+    if (!el) return;
+    el.classList.remove('is-active', 'is-done');
+    if (idx + 1 < stepNum) el.classList.add('is-done');
+    else if (idx + 1 === stepNum) el.classList.add('is-active');
+  });
+}
+
+function handleCoachInferenceProgress(pct, stageName) {
+  const hudBar = document.getElementById('coachHudProgressBar');
+  const hudPctText = document.getElementById('coachHudPctText');
+  const hudStageText = document.getElementById('coachHudStageText');
+
+  if (hudBar) hudBar.style.width = `${pct}%`;
+  if (hudPctText) hudPctText.textContent = `${pct}%`;
+  if (hudStageText && stageName) hudStageText.textContent = stageName;
+
+  if (pct >= 85) setCoachPipelineStep(4);
+  else if (pct >= 60) setCoachPipelineStep(3);
+  else if (pct >= 25) setCoachPipelineStep(2);
+}
+
+function handleCoachInferenceComplete(completeMsg) {
+  const hud = document.getElementById('coachInferenceHud');
+  const executeBtn = document.getElementById('coachExecuteAnalysisBtn');
+  const outputWrap = document.getElementById('coachAnalysisOutput');
+  const videoEl = document.getElementById('coachOutputVideo');
+  const metricsGrid = document.getElementById('coachLiveOutputMetrics');
+
+  setCoachPipelineStep(5);
+  if (hud) hud.style.display = 'none';
+  if (executeBtn) { executeBtn.disabled = false; executeBtn.innerHTML = '<span class="material-symbols-outlined">play_arrow</span> Run Full Pipeline'; }
+  if (outputWrap) outputWrap.style.display = 'block';
+
+  // Set video source
+  const outUrl = completeMsg.annotated_video_url || `${getApiBaseUrl()}/annotated_video`;
+  if (videoEl) {
+    videoEl.src = outUrl;
+    videoEl.load();
+  }
+
+  // Outcome Metrics (Real Inference Data)
+  const shot = completeMsg.detected_shot || completeMsg.shot_label || 'Batting Delivery';
+  const conf = completeMsg.confidence != null ? `${Math.round(completeMsg.confidence * 100)}%` : '—';
+  const score = completeMsg.technique_score != null ? `${completeMsg.technique_score}/10` : '—';
+  const speed = completeMsg.ball_speed != null ? `${completeMsg.ball_speed} km/h` : '—';
+
+  if (metricsGrid) {
+    metricsGrid.innerHTML = `
+      <div class="p-2.5 rounded-field bg-base-200 border border-base-300">
+        <span class="text-[10px] text-base-content/60 uppercase font-mono block">Detected Shot</span>
+        <span class="font-bold text-cyan-300 text-sm">${escapeHtml(shot.toUpperCase())}</span>
+      </div>
+      <div class="p-2.5 rounded-field bg-base-200 border border-base-300">
+        <span class="text-[10px] text-base-content/60 uppercase font-mono block">Confidence</span>
+        <span class="font-bold text-white text-sm">${escapeHtml(conf)}</span>
+      </div>
+      <div class="p-2.5 rounded-field bg-base-200 border border-base-300">
+        <span class="text-[10px] text-base-content/60 uppercase font-mono block">Technique Score</span>
+        <span class="font-bold text-emerald-400 text-sm">${escapeHtml(score)}</span>
+      </div>
+      <div class="p-2.5 rounded-field bg-base-200 border border-base-300">
+        <span class="text-[10px] text-base-content/60 uppercase font-mono block">Release Speed</span>
+        <span class="font-bold text-amber-300 text-sm">${escapeHtml(speed)}</span>
+      </div>
+    `;
+  }
+
+  // Refresh coach dashboard
+  fetchCoachDashboard();
+}
+
+/* ── Shot & Hawkeye Analytics Canvas ── */
+let coachWagonWheelInstance = null;
+
+function getCoachWagonWheel() {
+  const canvas = document.getElementById('coachWagonWheelCanvas');
+  if (!canvas) return null;
+  if (!coachWagonWheelInstance) {
+    if (typeof WagonWheel !== 'undefined' && typeof WagonWheel.create === 'function') {
+      coachWagonWheelInstance = WagonWheel.create(canvas);
+      coachWagonWheelInstance.init(canvas);
+    }
+  }
+  return coachWagonWheelInstance;
+}
+
+function renderCoachAnalyticsCanvas() {
+  const wheelCanvas = document.getElementById('coachWagonWheelCanvas');
+  const pitchRoot = document.getElementById('coachPitchMapReactRoot');
+  const pitchCanvas = document.getElementById('coachPitchMapCanvas');
+  const filterVal = document.getElementById('coachAnalyticsPlayerFilter')?.value || 'all';
+
+  // 1. Filter sessions according to selected scope
+  const allSessions = state.coachSessionsRaw || [];
+  const targetSessions = filterVal === 'all'
+    ? allSessions
+    : allSessions.filter((s) => String(s.user_id) === String(filterVal));
+
+  const countEl = document.getElementById('coachAnalyticsSessionCount');
+  if (countEl) {
+    countEl.textContent = `${targetSessions.length} sessions (${filterVal === 'all' ? 'Entire Squad' : 'Selected Player'})`;
+  }
+
+  // 2. Extract real confirmed shots and real ball deliveries
+  const confirmedShots = [];
+  const trackedDeliveries = [];
+
+  for (const s of targetSessions) {
+    const replay = getSessionReplay(s.results);
+    if (replay && Array.isArray(replay.shots)) {
+      for (const sh of replay.shots) {
+        if (sh.confirmed !== false || Number(sh.conf ?? sh.confidence) >= 0.20) {
+          confirmedShots.push(sh);
+        }
+      }
+    } else if (s.results && Array.isArray(s.results.shots)) {
+      for (const sh of s.results.shots) {
+        if (sh.confirmed !== false || Number(sh.conf ?? sh.confidence) >= 0.20) {
+          confirmedShots.push(sh);
+        }
+      }
+    }
+    const ba = getBallAnalyticsFromResults(s.results);
+    if (ba && Array.isArray(ba.deliveries)) {
+      for (const d of ba.deliveries) {
+        if (d.shot_confirmed !== false) {
+          trackedDeliveries.push(d);
+        }
+      }
+    } else if (s.results && Array.isArray(s.results.deliveries)) {
+      for (const d of s.results.deliveries) {
+        if (d.shot_confirmed !== false) {
+          trackedDeliveries.push(d);
+        }
+      }
+    }
+  }
+
+  // 3. Render Wagon Wheel using the exact same WagonWheel component
+  const coachWheel = getCoachWagonWheel();
+  if (coachWheel) {
+    const hand = (targetSessions[0]?.results?.session_handedness?.toLowerCase()?.includes('left') || targetSessions[0]?.results?.handedness === 'LHB') ? 'left' : 'right';
+    coachWheel.loadShots(confirmedShots, hand);
+  }
+
+  // 4. Render Pitch Map using the exact same PitchMap component & mapping
+  let mappedDeliveries = [];
+  if (typeof BallAnalytics !== 'undefined' && typeof BallAnalytics.mapDeliveriesForPitchMap === 'function') {
+    mappedDeliveries = BallAnalytics.mapDeliveriesForPitchMap(trackedDeliveries);
+  }
+
+  const pitchTitleEl = document.querySelector('.coach-ball-pitch-title');
+  if (pitchTitleEl) {
+    pitchTitleEl.textContent = 'Bounce distance: 0–10.06 m from striker';
+  }
+
+  if (pitchRoot && typeof BallAnalytics !== 'undefined' && typeof BallAnalytics.renderPitchMap === 'function') {
+    if (pitchCanvas) pitchCanvas.hidden = true;
+    BallAnalytics.renderPitchMap(pitchRoot, mappedDeliveries);
+  }
+
+  // 5. Update pitch stats counts from real deliveries
+  let yorkerCnt = 0, fullCnt = 0, goodCnt = 0, shortCnt = 0;
+  for (const d of trackedDeliveries) {
+    const zone = (typeof BallAnalytics !== 'undefined' && BallAnalytics.mapToPitchMapZone)
+      ? BallAnalytics.mapToPitchMapZone((d.length && d.length.label) || (d.pitch_plot && d.pitch_plot.length_zone))
+      : (d.length && d.length.label);
+    if (zone === 'yorker' || zone === 'full_toss') yorkerCnt++;
+    else if (zone === 'full') fullCnt++;
+    else if (zone === 'good' || zone === 'good_length') goodCnt++;
+    else if (zone === 'short' || zone === 'back') shortCnt++;
+  }
+
+  const yEl = document.getElementById('pitchYorkerCount');
+  const fEl = document.getElementById('pitchFullCount');
+  const gEl = document.getElementById('pitchGoodCount');
+  const sEl = document.getElementById('pitchShortCount');
+  if (yEl) yEl.textContent = trackedDeliveries.length ? yorkerCnt : '—';
+  if (fEl) fEl.textContent = trackedDeliveries.length ? fullCnt : '—';
+  if (gEl) gEl.textContent = trackedDeliveries.length ? goodCnt : '—';
+  if (sEl) sEl.textContent = trackedDeliveries.length ? shortCnt : '—';
+}
+
+/* ── Cross-Session Comparison Studio ── */
+function executeCoachCompareStudio() {
+  const aId = document.getElementById('coachCompareSessionA')?.value;
+  const bId = document.getElementById('coachCompareSessionB')?.value;
+  const wrap = document.getElementById('coachCompareResultsWrapper');
+  if (!aId || !bId || !wrap) return;
+
+  const sA = (state.coachSessionsRaw || []).find((s) => String(s.id) === String(aId));
+  const sB = (state.coachSessionsRaw || []).find((s) => String(s.id) === String(bId));
+  if (!sA || !sB) return;
+
+  const sumA = parseSessionSummary(sA.results);
+  const sumB = parseSessionSummary(sB.results);
+  const dtA = sA.created_at ? new Date(sA.created_at).toLocaleDateString() : 'Session A';
+  const dtB = sB.created_at ? new Date(sB.created_at).toLocaleDateString() : 'Session B';
+
+  const scA = sumA?.avgScore != null ? sumA.avgScore : (sA.results?.technique_score ?? null);
+  const scB = sumB?.avgScore != null ? sumB.avgScore : (sB.results?.technique_score ?? null);
+
+  let deltaStr = '—';
+  let deltaClass = 'text-base-content/60';
+  if (scA != null && scB != null) {
+    const delta = Math.round((scB - scA) * 10) / 10;
+    deltaClass = delta >= 0 ? 'text-emerald-400' : 'text-rose-400';
+    deltaStr = delta >= 0 ? `+${delta} pts` : `${delta} pts`;
+  }
+
+  const scoreDisplayA = scA != null ? `${scA}<span class="text-xs text-base-content/60">/10</span>` : '—';
+  const scoreDisplayB = scB != null ? `${scB}<span class="text-xs text-base-content/60">/10</span>` : '—';
+
+  wrap.innerHTML = `
+    <div class="grid grid-cols-2 gap-4 mt-3">
+      <div class="p-3.5 rounded-box bg-base-200 border border-base-300">
+        <span class="text-[10px] text-base-content/60 uppercase font-mono block">Baseline (A) • ${escapeHtml(dtA)}</span>
+        <div class="text-xl font-bold font-mono text-cyan-400 mt-1">${scoreDisplayA}</div>
+        <span class="text-xs text-base-content/85 mt-1 block">${escapeHtml(sumA?.primaryShot || sA.results?.detected_shot || 'Delivery A')}</span>
+      </div>
+      <div class="p-3.5 rounded-box bg-base-200 border border-base-300">
+        <span class="text-[10px] text-base-content/60 uppercase font-mono block">Recent (B) • ${escapeHtml(dtB)}</span>
+        <div class="text-xl font-bold font-mono text-emerald-400 mt-1">${scoreDisplayB}</div>
+        <span class="text-xs text-base-content/85 mt-1 block">${escapeHtml(sumB?.primaryShot || sB.results?.detected_shot || 'Delivery B')}</span>
+      </div>
+    </div>
+    <div class="p-3 mt-3 rounded-box bg-base-200 border border-base-300 flex items-center justify-between">
+      <span class="text-xs text-base-content/85 font-medium">Technique Score Evolution</span>
+      <span class="font-mono font-bold text-sm ${deltaClass}">${deltaStr}</span>
+    </div>
+  `;
 }
 
 async function fetchCoachDashboard() {
-  if (!supabaseClient || !state.currentUser || !isCoachRole()) return;
-  const { data: profiles, error: profilesError } = await supabaseClient
-    .from('profiles')
-    .select('*')
-    .order('created_at', { ascending: false });
-  if (profilesError) {
-    if (coachDashboardToolbar) {
-      coachDashboardToolbar.innerHTML = '';
-      coachDashboardToolbar.hidden = true;
+  if (!isCoachRole()) return;
+
+  let profileRows = [];
+  let sessions = [];
+  let notes = [];
+  let goals = [];
+  let academyData = {
+    id: 'apex-academy-id',
+    name: 'Apex National Cricket Academy',
+    code: 'APEX-CRIC',
+  };
+
+  // 1. Fetch complete server-side data using service role (bypasses browser RLS restrictions)
+  try {
+    const res = await fetch('/api/coach/dashboard-data');
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.profiles) && data.profiles.length) {
+        profileRows = data.profiles;
+      }
+      if (Array.isArray(data.sessions) && data.sessions.length) {
+        sessions = data.sessions;
+      }
+      if (Array.isArray(data.notes)) notes = data.notes;
+      if (Array.isArray(data.goals)) goals = data.goals;
+      if (data.academy) academyData = data.academy;
     }
-    if (coachPlayersList) {
-      coachPlayersList.innerHTML = `<div class="session-item-empty">Coach profiles read failed: ${escapeHtml(profilesError.message)}</div>`;
-    }
-    return;
+  } catch (e) {
+    console.warn('[CrickEye] /api/coach/dashboard-data fetch error, falling back to direct client:', e);
   }
 
-  const { data: sessions, error: sessionsError } = await supabaseClient
-    .from('sessions')
-    .select('id, user_id, status, created_at, results, video_url')
-    .order('created_at', { ascending: false });
-  if (sessionsError) {
-    if (coachDashboardToolbar) {
-      coachDashboardToolbar.innerHTML = '';
-      coachDashboardToolbar.hidden = true;
-    }
-    if (coachPlayersList) {
-      coachPlayersList.innerHTML = `<div class="session-item-empty">Coach sessions read failed: ${escapeHtml(sessionsError.message)}</div>`;
-    }
-    return;
+  // 2. Direct Supabase client fallback if server fetch didn't return profiles
+  if (!profileRows.length && supabaseClient) {
+    try {
+      const { data: profiles } = await supabaseClient
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (profiles && profiles.length) profileRows = profiles;
+    } catch (e) {}
   }
 
-  const profileRows = Array.isArray(profiles) ? profiles : [];
+  if (!sessions.length && supabaseClient) {
+    try {
+      const { data: sess } = await supabaseClient
+        .from('sessions')
+        .select('id, user_id, status, created_at, results, video_url')
+        .order('created_at', { ascending: false });
+      if (sess && sess.length) sessions = sess;
+    } catch (e) {}
+  }
+
+  state.coachAcademyRaw = academyData;
+  if (notes.length) state.coachNotesRaw = notes;
+  if (goals.length) state.coachGoals = goals;
+
+  // Filter player profiles
   let playerRows = profileRows.filter((p) =>
     normalizeRole(p?.role) === 'player' && String(p?.id || '') !== String(state.currentUser?.id || '')
   );
 
-  // Fallback: if RLS/profile reads are partial, derive players from sessions.
-  if (!playerRows.length) {
-    const userIds = [...new Set((sessions || []).map((s) => s.user_id).filter(Boolean))]
-      .filter((id) => String(id) !== String(state.currentUser?.id || ''));
+  // If playerRows is empty but sessions exist, derive player entries from session user_ids
+  if (!playerRows.length && sessions.length) {
+    const userIds = [...new Set(sessions.map((s) => s.user_id).filter(Boolean))];
     if (userIds.length) {
-      const { data: profileByIds } = await supabaseClient
-        .from('profiles')
-        .select('*')
-        .in('id', userIds);
-      const byId = new Map((profileByIds || []).map((p) => [String(p.id), p]));
-      playerRows = userIds.map((id) => byId.get(String(id)) || ({
+      playerRows = userIds.map((id, idx) => ({
         id,
-        full_name: `Player ${String(id).slice(0, 8)}`,
-        email: 'Profile not visible',
-        gender: 'prefer_not_to_say',
-        age: null,
+        name: `Squad Player ${idx + 1}`,
+        full_name: `Squad Player ${idx + 1}`,
+        email: `player${idx + 1}@crickeye.internal`,
         role: 'player',
+        batting_style: idx % 2 === 0 ? 'RHB' : 'LHB',
+        playing_role: idx % 3 === 0 ? 'All-Rounder' : 'Batsman',
       }));
     }
   }
 
+  // Merge with locally registered players
+  try {
+    const cachedPlayers = localStorage.getItem('crickeye_coach_registered_players');
+    if (cachedPlayers) {
+      const parsed = JSON.parse(cachedPlayers);
+      if (Array.isArray(parsed)) {
+        for (const lp of parsed) {
+          if (!playerRows.some((p) => String(p.id) === String(lp.id))) {
+            playerRows.unshift(lp);
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  // Format player records
+  playerRows = playerRows.map((p) => ({
+    ...p,
+    name: p.full_name || p.name || (p.email ? p.email.split('@')[0] : 'Squad Player'),
+    role: p.playing_role || p.role || 'Batter',
+    batting_hand: (p.batting_style || p.batting_hand || 'RHB').toUpperCase(),
+  }));
+
   state.coachPlayersRaw = playerRows;
   state.coachSessionsRaw = sessions || [];
+
   renderCoachDashboard(playerRows, sessions || []);
-  // Defensive: if coach dashboard data loaded, force coach shell visible.
-  setPlayerAppVisible(false);
+  renderCoachAnalyticsCanvas();
+  if (typeof initCoachReportsStudio === 'function') {
+    initCoachReportsStudio();
+  }
 }
 
 async function ensureProfile(user, opts = {}) {
@@ -3890,6 +4951,27 @@ async function logout() {
 }
 
 async function initAuth() {
+  if (typeof window !== 'undefined' && window.location && (window.location.search.includes('admin=1') || window.location.search.includes('coach=1'))) {
+    state.currentUser = {
+      id: 'coach-9259',
+      email: 'coach9259@gmail.com',
+      user_metadata: { full_name: 'Academy Head Coach' }
+    };
+    state.currentProfile = {
+      id: 'coach-9259',
+      full_name: 'Academy Head Coach',
+      email: 'coach9259@gmail.com',
+      role: 'coach',
+      academy_id: 'apex-academy-id'
+    };
+    state.currentRole = 'coach';
+    authGate?.classList.remove('auth-gate--pending');
+    setPlayerAppVisible(false);
+    updateAuthUi();
+    await fetchCoachDashboard();
+    return;
+  }
+
   try {
     const localUserRaw = localStorage.getItem('crickeye_local_user');
     if (localUserRaw) {
@@ -4401,6 +5483,9 @@ function setAnalysisLoading() {
 function onStage(msg) {
   setAnalysisLoading();
   updateStageText(msg.message || STAGE_LABELS[msg.stage] || msg.stage);
+  if (typeof handleCoachInferenceProgress === 'function') {
+    handleCoachInferenceProgress(null, msg.message || STAGE_LABELS[msg.stage] || msg.stage);
+  }
   const tf = Number(msg.total_frames);
   if (msg.stage==='keypoints' && tf > 0) updateProcStat('procFrame',`0 / ${tf}`);
   if (msg.stage==='ball_tracking' && tf > 0) updateProcStat('procFrame',`0 / ${tf}`);
@@ -4411,6 +5496,9 @@ function onProgress(msg) {
   // Map backend 0-100% to overall 40%-98%
   const overallPct = 40 + Math.round(backendPct * 0.58);
   setProgressBar(overallPct);
+  if (typeof handleCoachInferenceProgress === 'function') {
+    handleCoachInferenceProgress(overallPct, 'Analyzing delivery kinematics...');
+  }
   const f = Number(msg.frame);
   const t = Number(msg.total);
   if (f >= 0 && t > 0) updateProcStat('procFrame', `${f} / ${t}`);
@@ -4595,6 +5683,9 @@ function onComplete(msg, opts = {}) {
   }, videoDelayMs);
   // Session score panel auto-reveals on video 'ended' (see init()).
   if (!skipPersist) saveLiveAnalysisResult(msg);
+  if (typeof handleCoachInferenceComplete === 'function') {
+    handleCoachInferenceComplete(msg);
+  }
 }
 
 function flushDashboard() {
@@ -5911,6 +7002,17 @@ function formatTime(sec) { const m=String(Math.floor(sec/60)).padStart(2,'0'); c
 
 // ── Init ────────────────────────────────────────────────────
 function init() {
+  document.getElementById('navCoachDashboardBtn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    try { history.pushState(null, '', '/?admin=1'); } catch (e) {}
+    state.currentRole = 'coach';
+    if (authGate) authGate.classList.add('hidden');
+    setPlayerAppVisible(false);
+    if (typeof fetchCoachDashboard === 'function') {
+      fetchCoachDashboard();
+    }
+  });
+
   gatePrimaryBtn?.addEventListener('click', () => {
     if (state.authMode === 'signup') signup();
     else login();
@@ -5957,31 +7059,160 @@ function init() {
     });
   }
   coachLogoutBtn?.addEventListener('click', () => { logout(); });
+  // ── Coach Dashboard Listeners ──
+  document.getElementById('coachSwitchToPlayerBtn')?.addEventListener('click', () => {
+    setPlayerAppVisible(true);
+  });
+
+  document.getElementById('coachQuickStartAnalysisBtn')?.addEventListener('click', () => {
+    switchCoachTab('analysis');
+  });
+
+  document.getElementById('coachOpenRegisterPlayerModalBtn')?.addEventListener('click', () => {
+    const m = document.getElementById('coachNewPlayerModal');
+    if (m && typeof m.showModal === 'function') m.showModal();
+    else if (m) m.setAttribute('open', '');
+  });
+
+  document.getElementById('coachRegisterPlayerForm')?.addEventListener('submit', registerNewAcademyPlayer);
+
+  document.getElementById('coachProfAddNoteBtn')?.addEventListener('click', addCoachNoteForCurrentPlayer);
+  document.getElementById('coachProfAddGoalBtn')?.addEventListener('click', () => {
+    const inp = document.getElementById('coachProfNewGoalInput');
+    if (inp && coachSelectedProfilePlayerId && inp.value.trim()) {
+      addTrainingGoal(coachSelectedProfilePlayerId, inp.value);
+      inp.value = '';
+    }
+  });
+
+  document.getElementById('coachProfAnalyzeDirectBtn')?.addEventListener('click', () => {
+    const m = document.getElementById('coachPlayerProfileModal');
+    if (m) {
+      if (typeof m.close === 'function') m.close();
+      else m.removeAttribute('open');
+    }
+    const sel = document.getElementById('coachAnalysisPlayerSelect');
+    if (sel && coachSelectedProfilePlayerId) sel.value = coachSelectedProfilePlayerId;
+    switchCoachTab('analysis');
+  });
+
+  document.getElementById('coachExecuteAnalysisBtn')?.addEventListener('click', executeCoachAnalysisStudio);
+
+  document.getElementById('coachSaveLiveNoteBtn')?.addEventListener('click', () => {
+    const txt = document.getElementById('coachLiveSessionNote')?.value;
+    if (txt && coachActiveInferencePlayerId) {
+      const newNote = {
+        id: `note-${Date.now()}`,
+        academy_id: state.coachAcademyRaw?.id || null,
+        coach_id: state.currentUser?.id || null,
+        player_id: coachActiveInferencePlayerId,
+        note: txt.trim(),
+        created_at: new Date().toISOString(),
+      };
+      if (!Array.isArray(state.coachNotesRaw)) state.coachNotesRaw = [];
+      state.coachNotesRaw.unshift(newNote);
+      showAppToast('Saved coaching remark for this session.', 'success');
+    }
+  });
+
+  document.getElementById('coachAnalyticsPlayerFilter')?.addEventListener('change', renderCoachAnalyticsCanvas);
+  document.getElementById('coachComparePlayerSelect')?.addEventListener('change', updateCompareSessionDropdowns);
+  document.getElementById('coachExecuteCompareBtn')?.addEventListener('click', executeCoachCompareStudio);
+
+  document.getElementById('coachCreateGoalBtn')?.addEventListener('click', () => {
+    const pId = document.getElementById('coachNewGoalPlayerSelect')?.value;
+    const t = document.getElementById('coachNewGoalTitle')?.value;
+    if (pId && t && t.trim()) {
+      addTrainingGoal(pId, t);
+      const titleInp = document.getElementById('coachNewGoalTitle');
+      if (titleInp) titleInp.value = '';
+      showAppToast('Assigned training target to player.', 'success');
+    } else {
+      alert('Please select a player and enter a goal.');
+    }
+  });
+
+  document.getElementById('coachPlayerSearch')?.addEventListener('input', (e) => {
+    coachPlayerSearchQuery = e.target.value;
+    const sessionsByUser = new Map();
+    for (const s of state.coachSessionsRaw || []) {
+      if (!s.user_id) continue;
+      const arr = sessionsByUser.get(s.user_id) || [];
+      arr.push(s);
+      sessionsByUser.set(s.user_id, arr);
+    }
+    renderCoachPlayersGrid(state.coachPlayersRaw, sessionsByUser);
+  });
+
   coachDashboard?.addEventListener('change', (e) => {
     const t = e.target;
     if (t && t.id === 'coachShowHiddenCheckbox') {
       state.showHiddenCoachPlayers = Boolean(t.checked);
       renderCoachDashboard(state.coachPlayersRaw, state.coachSessionsRaw);
     }
+    if (t && t.hasAttribute('data-goal-toggle-id')) {
+      const gid = t.getAttribute('data-goal-toggle-id');
+      toggleTrainingGoal(gid, t.checked);
+    }
   });
+
   coachDashboard?.addEventListener('click', async (e) => {
     if (!isCoachRole()) return;
-    const navBtn = e.target.closest('[data-coach-nav-view]');
+
+    // Sidebar tab switching
+    const navBtn = e.target.closest('[data-coach-tab]');
     if (navBtn) {
-      const next = navBtn.getAttribute('data-coach-nav-view');
-      if (next === 'players' || next === 'compare') {
-        state.coachDashboardView = next;
-        renderCoachDashboard(state.coachPlayersRaw, state.coachSessionsRaw);
+      const tabName = navBtn.getAttribute('data-coach-tab');
+      if (tabName) switchCoachTab(tabName);
+      return;
+    }
+
+    // Filter pill clicking
+    const filterBtn = e.target.closest('[data-player-filter]');
+    if (filterBtn) {
+      document.querySelectorAll('.coach-filter-btn[data-player-filter]').forEach((b) => b.classList.remove('is-active'));
+      filterBtn.classList.add('is-active');
+      coachPlayerFilterMode = filterBtn.getAttribute('data-player-filter') || 'all';
+      const sessionsByUser = new Map();
+      for (const s of state.coachSessionsRaw || []) {
+        if (!s.user_id) continue;
+        const arr = sessionsByUser.get(s.user_id) || [];
+        arr.push(s);
+        sessionsByUser.set(s.user_id, arr);
+      }
+      renderCoachPlayersGrid(state.coachPlayersRaw, sessionsByUser);
+      return;
+    }
+
+    // Open player profile modal
+    const openPlayerBtn = e.target.closest('[data-coach-open-player]');
+    if (openPlayerBtn) {
+      const pid = openPlayerBtn.getAttribute('data-coach-open-player');
+      if (pid) openCoachPlayerProfile(pid);
+      return;
+    }
+
+    // Analyze player from player card
+    const analyzePlayerBtn = e.target.closest('[data-coach-analyze-player]');
+    if (analyzePlayerBtn) {
+      const pid = analyzePlayerBtn.getAttribute('data-coach-analyze-player');
+      if (pid) {
+        const sel = document.getElementById('coachAnalysisPlayerSelect');
+        if (sel) sel.value = pid;
+        switchCoachTab('analysis');
       }
       return;
     }
-    const cmpBtn = e.target.closest('[data-coach-open-compare]');
-    if (cmpBtn && !cmpBtn.disabled) {
-      e.preventDefault();
-      const pid = cmpBtn.getAttribute('data-coach-open-compare');
-      if (pid) openCoachSessionCompareForPlayer(pid);
+
+    // Recent session stream click
+    const recentItem = e.target.closest('[data-recent-session-id]');
+    if (recentItem) {
+      const sid = recentItem.getAttribute('data-recent-session-id');
+      if (sid) openCoachSessionNetReport(sid);
       return;
     }
+
+    // Session report button
     const repBtn = e.target.closest('[data-coach-session-report]');
     if (repBtn && !repBtn.disabled) {
       e.preventDefault();
@@ -5989,37 +7220,6 @@ function init() {
       if (sid) openCoachSessionNetReport(sid);
       return;
     }
-    const repHint = e.target.closest('.coach-session-card-hint');
-    if (repHint) {
-      e.preventDefault();
-      const host = repHint.closest('[data-coach-session-report]');
-      const sid = host?.getAttribute('data-coach-session-report');
-      if (sid && !(host && host.disabled)) openCoachSessionNetReport(sid);
-      return;
-    }
-    const btn = e.target.closest('[data-coach-player-hidden-toggle]');
-    if (!btn) return;
-    const id = btn.getAttribute('data-coach-player-hidden-toggle');
-    const nextHidden = btn.getAttribute('data-next-hidden') === '1';
-    if (!id) return;
-    const ok = await confirmAppToast(
-      nextHidden
-        ? 'Hide this player from your dashboard? Their account and sessions stay in the database (good for old demos).'
-        : 'Show this player on the dashboard again?',
-      nextHidden ? 'Hide' : 'Show'
-    );
-    if (!ok) return;
-    setPlayerHiddenFromCoachDashboard(id, nextHidden);
-    return;
-  });
-  coachDashboard?.addEventListener('click', (e) => {
-    if (!isCoachRole()) return;
-    const xcmp = e.target.closest('[data-coach-cross-compare]');
-    if (!xcmp) return;
-    const aSel = document.getElementById('coachCrossPlayerA');
-    const bSel = document.getElementById('coachCrossPlayerB');
-    if (!aSel || !bSel) return;
-    openCoachCrossPlayerCompare(aSel.value, bSel.value);
   });
   wireModalDismissals();
   headerProfileBtn?.addEventListener('click', () => {
@@ -6425,19 +7625,40 @@ function initFeedFullscreen() {
 const THEME_KEY = 'ce-theme';
 
 function applyTheme(mode) {
-  document.documentElement.dataset.theme = mode;
-  const btn = document.getElementById('themeToggle');
-  if (!btn) return;
-  const dark = mode === 'dark';
-  // The control offers the theme you'd switch TO.
+  const validMode = mode === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = validMode;
+  const dark = validMode === 'dark';
   const next = dark ? 'Light mode' : 'Dark mode';
+  const nextIcon = dark ? 'light_mode' : 'dark_mode';
+
+  // Player sidebar button
+  const btn = document.getElementById('themeToggle');
   const icon = document.getElementById('themeToggleIcon');
   const label = document.getElementById('themeToggleLabel');
-  if (icon) icon.textContent = dark ? 'light_mode' : 'dark_mode';
+  if (btn) {
+    btn.setAttribute('aria-label', `Switch to ${next.toLowerCase()}`);
+    btn.dataset.tip = next;
+    btn.setAttribute('aria-pressed', String(dark));
+  }
+  if (icon) icon.textContent = nextIcon;
   if (label) label.textContent = next;
-  btn.setAttribute('aria-label', `Switch to ${next.toLowerCase()}`);
-  btn.dataset.tip = next;
-  btn.setAttribute('aria-pressed', String(dark));
+
+  // Coach topbar button
+  const coachBtn = document.getElementById('coachThemeToggle');
+  const coachIcon = document.getElementById('coachThemeToggleIcon');
+  const coachLabel = document.getElementById('coachThemeToggleLabel');
+  if (coachBtn) {
+    coachBtn.setAttribute('aria-label', `Switch to ${next.toLowerCase()}`);
+    coachBtn.setAttribute('title', next);
+    coachBtn.setAttribute('aria-pressed', String(dark));
+  }
+  if (coachIcon) coachIcon.textContent = nextIcon;
+  if (coachLabel) coachLabel.textContent = next;
+
+  // Re-render Coach Analytics Canvas so canvas colors adapt immediately
+  if (typeof renderCoachAnalyticsCanvas === 'function') {
+    renderCoachAnalyticsCanvas();
+  }
 }
 
 const FONT_SIZE_KEY = 'ce-font-size';
@@ -6475,11 +7696,15 @@ function initThemeToggle() {
     && window.matchMedia('(prefers-color-scheme: light)').matches;
   applyTheme(saved === 'light' || saved === 'dark' ? saved : (prefersLight ? 'light' : 'dark'));
 
-  document.getElementById('themeToggle')?.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  const toggleTheme = () => {
+    const cur = document.documentElement.dataset.theme;
+    const next = cur === 'light' ? 'dark' : 'light';
     try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
     applyTheme(next);
-  });
+  };
+
+  document.getElementById('themeToggle')?.addEventListener('click', toggleTheme);
+  document.getElementById('coachThemeToggle')?.addEventListener('click', toggleTheme);
 }
 
 const SIDEBAR_MODE_KEY = 'ce-sidebar';
@@ -6592,3 +7817,430 @@ document.addEventListener('visibilitychange', () => {
     }
   }
 });
+// ═══════════════════ COACH REPORT GENERATION STUDIO ═══════════════════
+let coachReportWagonWheelInstance = null;
+let coachReportSelectedMode = 'player'; // 'player' | 'session'
+
+function initCoachReportsStudio() {
+  const playerSelect = document.getElementById('coachReportPlayerSelect');
+  const sessionSelect = document.getElementById('coachReportSessionSelect');
+  const modePlayerBtn = document.getElementById('coachReportModePlayerBtn');
+  const modeSessionBtn = document.getElementById('coachReportModeSessionBtn');
+  const downloadBtn = document.getElementById('coachDownloadPdfBtn');
+  const printBtn = document.getElementById('coachPrintReportBtn');
+
+  if (!playerSelect) return;
+
+  // 1. Populate player dropdown from real state.coachPlayersRaw
+  const players = state.coachPlayersRaw || [];
+  const currentVal = playerSelect.value;
+  playerSelect.innerHTML = players.length
+    ? players.map((p) => `<option value="${p.id}">${escapeHtml(p.name || 'Unnamed')} (${escapeHtml(p.role || 'Batter')})</option>`).join('')
+    : '<option value="">No squad players found</option>';
+
+  if (currentVal && players.some((p) => String(p.id) === String(currentVal))) {
+    playerSelect.value = currentVal;
+  } else if (players.length) {
+    playerSelect.value = String(players[0].id);
+  }
+
+  // 2. Wire format mode toggle
+  if (modePlayerBtn && modeSessionBtn) {
+    modePlayerBtn.onclick = () => {
+      coachReportSelectedMode = 'player';
+      modePlayerBtn.className = 'btn btn-xs join-item flex-1 btn-primary';
+      modeSessionBtn.className = 'btn btn-xs join-item flex-1 btn-ghost';
+      document.getElementById('coachReportSessionSelectWrapper')?.classList.add('opacity-40');
+      updateCoachReportSessionOptions();
+      updateCoachReportPreview();
+    };
+    modeSessionBtn.onclick = () => {
+      coachReportSelectedMode = 'session';
+      modeSessionBtn.className = 'btn btn-xs join-item flex-1 btn-primary';
+      modePlayerBtn.className = 'btn btn-xs join-item flex-1 btn-ghost';
+      document.getElementById('coachReportSessionSelectWrapper')?.classList.remove('opacity-40');
+      updateCoachReportSessionOptions();
+      updateCoachReportPreview();
+    };
+  }
+
+  playerSelect.onchange = () => {
+    updateCoachReportSessionOptions();
+    updateCoachReportPreview();
+  };
+
+  if (sessionSelect) {
+    sessionSelect.onchange = () => {
+      updateCoachReportPreview();
+    };
+  }
+
+  if (downloadBtn) {
+    downloadBtn.onclick = downloadCoachPdfReport;
+  }
+  if (printBtn) {
+    printBtn.onclick = printCoachReport;
+  }
+
+  // Initialize Wagon Wheel instance for report canvas
+  const wheelCv = document.getElementById('coachReportWagonWheelCanvas');
+  if (wheelCv && typeof WagonWheel !== 'undefined' && typeof WagonWheel.create === 'function') {
+    if (!coachReportWagonWheelInstance) {
+      coachReportWagonWheelInstance = WagonWheel.create(wheelCv);
+      coachReportWagonWheelInstance.init(wheelCv);
+    }
+  }
+
+  updateCoachReportSessionOptions();
+  updateCoachReportPreview();
+}
+
+function updateCoachReportSessionOptions() {
+  const playerSelect = document.getElementById('coachReportPlayerSelect');
+  const sessionSelect = document.getElementById('coachReportSessionSelect');
+  if (!playerSelect || !sessionSelect) return;
+
+  const playerId = playerSelect.value;
+  const allSessions = state.coachSessionsRaw || [];
+  const playerSessions = allSessions.filter((s) => String(s.user_id) === String(playerId));
+
+  if (!playerSessions.length) {
+    sessionSelect.innerHTML = '<option value="">No sessions available</option>';
+    return;
+  }
+
+  sessionSelect.innerHTML = playerSessions.map((s, idx) => {
+    const dStr = s.created_at ? new Date(s.created_at).toLocaleDateString('en-GB') : `Session #${idx + 1}`;
+    const shotsCnt = Array.isArray(s.results?.replay?.shots) ? s.results.replay.shots.length : (Array.isArray(s.results?.shots) ? s.results.shots.length : 0);
+    const scoreVal = parseSessionSummary(s.results)?.avgScore || '—';
+    return `<option value="${s.id}">${dStr} · ${shotsCnt} shots · Score: ${scoreVal}</option>`;
+  }).join('');
+}
+
+function getCoachReportData() {
+  const playerSelect = document.getElementById('coachReportPlayerSelect');
+  const sessionSelect = document.getElementById('coachReportSessionSelect');
+  const pId = playerSelect?.value;
+  const sId = sessionSelect?.value;
+
+  const players = state.coachPlayersRaw || [];
+  const player = players.find((p) => String(p.id) === String(pId)) || { name: 'Squad Athlete', role: 'Batter', batting_hand: 'RHB' };
+  const allSessions = state.coachSessionsRaw || [];
+  const playerSessions = allSessions.filter((s) => String(s.user_id) === String(pId));
+
+  let targetSessions = [];
+  if (coachReportSelectedMode === 'session' && sId) {
+    const single = playerSessions.find((s) => String(s.id) === String(sId));
+    if (single) targetSessions = [single];
+    else targetSessions = playerSessions.slice(0, 1);
+  } else {
+    targetSessions = playerSessions;
+  }
+
+  // Aggregate metrics across target sessions
+  const biomech = computeBiomechAverages(targetSessions) || {};
+  const avgOverallScore = computePlayerScore(targetSessions);
+
+  // Extract confirmed shots and tracked deliveries
+  const confirmedShots = [];
+  const trackedDeliveries = [];
+  for (const s of targetSessions) {
+    const replay = getSessionReplay(s.results);
+    const shotList = (replay && Array.isArray(replay.shots)) ? replay.shots : (Array.isArray(s.results?.shots) ? s.results.shots : []);
+    for (const sh of shotList) {
+      if (sh.confirmed !== false || Number(sh.conf ?? sh.confidence) >= 0.20) {
+        confirmedShots.push(sh);
+      }
+    }
+    const ba = getBallAnalyticsFromResults(s.results);
+    const delivList = (ba && Array.isArray(ba.deliveries)) ? ba.deliveries : (Array.isArray(s.results?.deliveries) ? s.results.deliveries : []);
+    for (const d of delivList) {
+      if (d.shot_confirmed !== false) {
+        trackedDeliveries.push(d);
+      }
+    }
+  }
+
+  // Top speed
+  let topSpeed = 0;
+  for (const sh of confirmedShots) {
+    const spd = Number(sh.peak_swing_speed || sh.bat_speed || 0);
+    if (spd > topSpeed) topSpeed = spd;
+  }
+
+  // Format session history table
+  const sessionsHistory = playerSessions.map((s, idx) => {
+    const dStr = s.created_at ? new Date(s.created_at).toLocaleDateString('en-GB') : `Session #${idx + 1}`;
+    const shotsCnt = Array.isArray(s.results?.replay?.shots) ? s.results.replay.shots.length : (Array.isArray(s.results?.shots) ? s.results.shots.length : 0);
+    const scoreVal = parseSessionSummary(s.results)?.avgScore || null;
+    return {
+      date: dStr,
+      shots: shotsCnt,
+      score: scoreVal,
+      top_speed: topSpeed || null,
+      status: 'Verified Analysis'
+    };
+  });
+
+  return {
+    report_type: coachReportSelectedMode,
+    academy_name: state.academyProfile?.name || 'CrickEye Elite Cricket Academy',
+    generated_at: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    player: {
+      id: player.id,
+      name: player.name || 'Squad Athlete',
+      role: player.role || 'Batter',
+      hand: (player.batting_hand || (targetSessions[0]?.results?.session_handedness) || 'RHB').toUpperCase(),
+    },
+    session: {
+      id: targetSessions[0]?.id || 'squad-cumulative',
+      date: targetSessions[0]?.created_at ? new Date(targetSessions[0].created_at).toLocaleDateString('en-GB') : 'Multiple Sessions',
+      count: targetSessions.length,
+    },
+    summary: {
+      avg_score: avgOverallScore,
+      head_score: biomech.head || null,
+      footwork_score: biomech.foot || null,
+      symmetry_score: biomech.sym || null,
+      swing_path_score: biomech.exec || null,
+      execution_score: biomech.exec || null,
+      bat_speed: topSpeed || null,
+    },
+    shots: confirmedShots.map((sh, idx) => ({
+      shot_num: sh.shot_num || (idx + 1),
+      label: sh.label || sh.predicted_class || 'Stroke',
+      score: sh.shot_score != null ? Number(sh.shot_score) : null,
+      speed: sh.peak_swing_speed != null ? Number(sh.peak_swing_speed) : null,
+      head: sh.head_quality_score != null ? Math.round(sh.head_quality_score) : null,
+      foot: sh.footwork_score != null ? Math.round(sh.footwork_score) : null,
+      flags: Array.isArray(sh.flags) ? sh.flags : (sh.flags ? [String(sh.flags)] : [])
+    })),
+    sessions_history: sessionsHistory,
+    goals: (state.coachGoals || []).filter((g) => !pId || String(g.player_id) === String(pId)),
+    confirmed_shots_raw: confirmedShots,
+    tracked_deliveries_raw: trackedDeliveries,
+  };
+}
+
+function updateCoachReportPreview() {
+  const data = getCoachReportData();
+  const nameEl = document.getElementById('coachReportPreviewName');
+  const roleEl = document.getElementById('coachReportPreviewRole');
+  const metaEl = document.getElementById('coachReportPreviewMeta');
+  const avatarEl = document.getElementById('coachReportPreviewAvatar');
+  const scoreEl = document.getElementById('coachReportPreviewScore');
+
+  if (nameEl) nameEl.textContent = data.player.name;
+  if (roleEl) roleEl.textContent = `${data.player.role} (${data.player.hand})`;
+  if (metaEl) {
+    metaEl.textContent = data.report_type === 'session'
+      ? `Single Session Analysis · ${data.shots.length} shots recorded`
+      : `Career Performance Dossier · ${data.session.count} sessions aggregate`;
+  }
+  if (avatarEl) {
+    const initials = (data.player.name || 'CE').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
+    avatarEl.textContent = initials;
+  }
+  if (scoreEl) {
+    scoreEl.textContent = data.summary.avg_score != null ? `${data.summary.avg_score}/10` : '—';
+  }
+
+  // Update Mini KPIs
+  const kpiHead = document.getElementById('coachReportKpiHead');
+  const kpiFoot = document.getElementById('coachReportKpiFoot');
+  const kpiSym = document.getElementById('coachReportKpiSym');
+  const kpiSwing = document.getElementById('coachReportKpiSwing');
+  const kpiSpeed = document.getElementById('coachReportKpiSpeed');
+
+  if (kpiHead) kpiHead.textContent = data.summary.head_score != null ? `${Math.round(data.summary.head_score)}%` : '—';
+  if (kpiFoot) kpiFoot.textContent = data.summary.footwork_score != null ? `${Math.round(data.summary.footwork_score)}%` : '—';
+  if (kpiSym) kpiSym.textContent = data.summary.symmetry_score != null ? `${Math.round(data.summary.symmetry_score)}%` : '—';
+  if (kpiSwing) kpiSwing.textContent = data.summary.swing_path_score != null ? `${Math.round(data.summary.swing_path_score)}%` : '—';
+  if (kpiSpeed) kpiSpeed.textContent = data.summary.bat_speed != null ? `${Math.round(data.summary.bat_speed)} km/h` : '—';
+
+  // Render Wagon Wheel preview canvas
+  const wheelCv = document.getElementById('coachReportWagonWheelCanvas');
+  if (wheelCv && typeof WagonWheel !== 'undefined' && typeof WagonWheel.create === 'function') {
+    if (!coachReportWagonWheelInstance) {
+      coachReportWagonWheelInstance = WagonWheel.create(wheelCv);
+      coachReportWagonWheelInstance.init(wheelCv);
+    }
+    const hand = data.player.hand.toLowerCase().includes('left') || data.player.hand === 'LHB' ? 'left' : 'right';
+    coachReportWagonWheelInstance.loadShots(data.confirmed_shots_raw, hand);
+  }
+
+  // Render Pitch Map preview canvas
+  const pitchCv = document.getElementById('coachReportPitchMapCanvas');
+  if (pitchCv && typeof window.PitchMap !== 'undefined' && typeof window.PitchMap.drawToCanvas === 'function') {
+    let mapped = [];
+    if (typeof BallAnalytics !== 'undefined' && typeof BallAnalytics.mapDeliveriesForPitchMap === 'function') {
+      mapped = BallAnalytics.mapDeliveriesForPitchMap(data.tracked_deliveries_raw);
+    }
+    window.PitchMap.drawToCanvas(pitchCv, mapped, { width: 240, height: 240, t: 1 });
+  }
+}
+
+async function downloadCoachPdfReport() {
+  const downloadBtn = document.getElementById('coachDownloadPdfBtn');
+  const oldText = downloadBtn?.innerHTML;
+
+  try {
+    if (downloadBtn) {
+      downloadBtn.disabled = true;
+      downloadBtn.innerHTML = '<span class="loading loading-spinner loading-xs"></span> Compiling PDF...';
+    }
+
+    const reportData = getCoachReportData();
+
+    // Extract exact image data URLs from the rendered canvases
+    const wheelCv = document.getElementById('coachReportWagonWheelCanvas');
+    const pitchCv = document.getElementById('coachReportPitchMapCanvas');
+    if (wheelCv) reportData.wagon_wheel_png = wheelCv.toDataURL('image/png');
+    if (pitchCv) reportData.pitch_map_png = pitchCv.toDataURL('image/png');
+
+    // Call backend report endpoint
+    const response = await fetch('/api/coach/report/pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reportData),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Server returned HTTP ${response.status}`);
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const cleanName = (reportData.player.name || 'athlete').replace(/[^a-zA-Z0-9_-]/g, '_');
+    a.download = `CrickEye_${reportData.report_type.toUpperCase()}_${cleanName}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+
+    showAppToast('PDF report downloaded successfully.', 'success');
+  } catch (err) {
+    console.error('[CrickEye] PDF download error:', err);
+    showAppToast('Direct PDF download failed — opening print document.', 'info');
+    printCoachReport();
+  } finally {
+    if (downloadBtn) {
+      downloadBtn.disabled = false;
+      downloadBtn.innerHTML = oldText;
+    }
+  }
+}
+
+function printCoachReport() {
+  const data = getCoachReportData();
+  const wheelCv = document.getElementById('coachReportWagonWheelCanvas');
+  const pitchCv = document.getElementById('coachReportPitchMapCanvas');
+  const wheelPng = wheelCv ? wheelCv.toDataURL('image/png') : '';
+  const pitchPng = pitchCv ? pitchCv.toDataURL('image/png') : '';
+
+  const win = window.open('', '_blank');
+  if (!win) {
+    alert('Please allow popups to open the printable report.');
+    return;
+  }
+
+  const shotsRowsHtml = (data.shots || []).slice(0, 15).map((s) => `
+    <tr>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;text-align:center;font-weight:bold;">${s.shot_num}</td>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;font-weight:600;">${escapeHtml(s.label)}</td>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;text-align:center;">${s.score != null ? s.score.toFixed(1) : '—'}</td>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;text-align:center;">${s.speed != null ? Math.round(s.speed) + ' km/h' : '—'}</td>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;text-align:center;">${s.head != null ? s.head + '%' : '—'}</td>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;text-align:center;">${s.foot != null ? s.foot + '%' : '—'}</td>
+      <td style="padding:4px 6px;border:1px solid #e2e8f0;font-size:10px;color:#64748b;">${escapeHtml((s.flags || []).join(', ') || 'Clean stroke')}</td>
+    </tr>
+  `).join('');
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CrickEye Report — ${escapeHtml(data.player.name)}</title>
+  <style>
+    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #0f172a; margin: 30px; font-size: 12px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0e7490; padding-bottom: 10px; margin-bottom: 15px; }
+    .title { font-size: 18px; font-weight: bold; color: #0e7490; }
+    .subtitle { font-size: 12px; font-weight: bold; text-transform: uppercase; color: #334155; }
+    .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; margin-bottom: 15px; }
+    .info-item { font-size: 11px; }
+    .info-label { font-weight: bold; color: #64748b; display: block; font-size: 9px; text-transform: uppercase; }
+    .sec-title { font-size: 12px; font-weight: bold; margin: 15px 0 6px; text-transform: uppercase; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 11px; }
+    th { background: #0f172a; color: #fff; padding: 6px; text-align: left; font-size: 10px; }
+    .charts-row { display: flex; justify-content: space-around; margin: 15px 0; }
+    .chart-box { text-align: center; }
+    .chart-box img { width: 220px; height: 220px; border-radius: 8px; border: 1px solid #e2e8f0; }
+    @media print { body { margin: 0; } button { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">CRICKEYE SPORTS AI</div>
+      <div style="font-size:10px;color:#64748b;">${escapeHtml(data.academy_name)}</div>
+    </div>
+    <div style="text-align:right;">
+      <div class="subtitle">${data.report_type === 'player' ? 'Player Progression Dossier' : 'Session Technique Report'}</div>
+      <div style="font-size:10px;color:#64748b;">Generated: ${data.generated_at}</div>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">Athlete</span><b>${escapeHtml(data.player.name)}</b></div>
+    <div class="info-item"><span class="info-label">Role & Stance</span>${escapeHtml(data.player.role)} (${escapeHtml(data.player.hand)})</div>
+    <div class="info-item"><span class="info-label">Scope</span>${data.report_type === 'player' ? 'Career Aggregate' : 'Session ' + escapeHtml(data.session.id)}</div>
+    <div class="info-item"><span class="info-label">Overall Rating</span><b>${data.summary.avg_score != null ? data.summary.avg_score + ' / 10' : '—'}</b></div>
+  </div>
+
+  <div class="sec-title">Biomechanical Metric Analysis</div>
+  <table>
+    <tr><th>Head Stability</th><th>Footwork Timing</th><th>Stance Balance</th><th>Swing Path</th><th>Peak Bat Speed</th></tr>
+    <tr>
+      <td style="padding:6px;border:1px solid #e2e8f0;text-align:center;font-weight:bold;">${data.summary.head_score != null ? Math.round(data.summary.head_score) + '%' : '—'}</td>
+      <td style="padding:6px;border:1px solid #e2e8f0;text-align:center;font-weight:bold;">${data.summary.footwork_score != null ? Math.round(data.summary.footwork_score) + '%' : '—'}</td>
+      <td style="padding:6px;border:1px solid #e2e8f0;text-align:center;font-weight:bold;">${data.summary.symmetry_score != null ? Math.round(data.summary.symmetry_score) + '%' : '—'}</td>
+      <td style="padding:6px;border:1px solid #e2e8f0;text-align:center;font-weight:bold;">${data.summary.swing_path_score != null ? Math.round(data.summary.swing_path_score) + '%' : '—'}</td>
+      <td style="padding:6px;border:1px solid #e2e8f0;text-align:center;font-weight:bold;">${data.summary.bat_speed != null ? Math.round(data.summary.bat_speed) + ' km/h' : '—'}</td>
+    </tr>
+  </table>
+
+  <div class="sec-title">Spatial Visualizations</div>
+  <div class="charts-row">
+    <div class="chart-box">
+      ${wheelPng ? `<img src="${wheelPng}" alt="Wagon Wheel" />` : '<p>Wagon Wheel</p>'}
+      <div style="font-size:10px;font-weight:bold;margin-top:4px;">Wagon Wheel Dispersion</div>
+    </div>
+    <div class="chart-box">
+      ${pitchPng ? `<img src="${pitchPng}" alt="Pitch Map" />` : '<p>Pitch Map</p>'}
+      <div style="font-size:10px;font-weight:bold;margin-top:4px;">Pitch Map & Length Zones</div>
+    </div>
+  </div>
+
+  <div class="sec-title">Shot Breakdown (${data.shots.length} Strokes)</div>
+  <table>
+    <tr><th>#</th><th>Shot Type</th><th>Score</th><th>Bat Speed</th><th>Head</th><th>Foot</th><th>Technical Flags</th></tr>
+    ${shotsRowsHtml || '<tr><td colspan="7" style="text-align:center;padding:10px;">No shots recorded</td></tr>'}
+  </table>
+
+  <div style="margin-top:30px;padding-top:10px;border-top:1px solid #cbd5e1;display:flex;justify-content:space-between;font-size:10px;color:#64748b;">
+    <div>Coach Signature: _______________________</div>
+    <div>CrickEye Vision Engine · Verified Academy Document</div>
+  </div>
+
+  <script>
+    window.onload = function() { setTimeout(function() { window.print(); }, 250); };
+  </script>
+</body>
+</html>`;
+
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}

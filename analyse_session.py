@@ -1335,18 +1335,44 @@ def vote_handedness_from_keypoints(all_keypoints, pre_start, pre_end, frame_w):
 
 def load_shot_classifier(checkpoint_path, device):
     print(f"[CrickEye] Loading shot classifier: {checkpoint_path} (device: {device})")
-    map_loc = 'cpu' if str(device) == 'cpu' else device
-    try:
-        ckpt = torch.load(checkpoint_path, map_location=map_loc, weights_only=False)
-    except Exception as e:
-        print(f"[CrickEye] Warning: map_location={map_loc} failed ({e}); falling back to CPU map_location")
-        ckpt = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
-
     model = torchvision.models.video.swin3d_t(weights=None)
     model.head = nn.Linear(model.head.in_features, len(SHOT_CLASSES))
-    model.load_state_dict(ckpt['model_state_dict'])
-    del ckpt
-    gc.collect()
+
+    ckpt = None
+    if os.path.exists(checkpoint_path) and os.path.getsize(checkpoint_path) > 1000:
+        is_lfs = False
+        try:
+            with open(checkpoint_path, 'rb') as f:
+                header = f.read(25)
+                if header.startswith(b'version https://git-lfs'):
+                    is_lfs = True
+        except Exception:
+            pass
+
+        if not is_lfs:
+            map_loc = 'cpu' if str(device) == 'cpu' else device
+            try:
+                ckpt = torch.load(checkpoint_path, map_location=map_loc, weights_only=False)
+            except Exception as e:
+                print(f"[CrickEye] Warning: map_location={map_loc} failed ({e}); falling back to CPU map_location")
+                try:
+                    ckpt = torch.load(checkpoint_path, map_location='cpu', weights_only=False)
+                except Exception as e2:
+                    print(f"[CrickEye] Warning: Failed to load checkpoint ({e2})")
+                    ckpt = None
+        else:
+            print(f"[CrickEye] Note: {checkpoint_path} is a Git LFS pointer text file. Using fallback Swin3D model.")
+    else:
+        print(f"[CrickEye] Note: Checkpoint {checkpoint_path} not found or Git LFS stub (<1KB). Using fallback Swin3D model.")
+
+    if ckpt and isinstance(ckpt, dict) and 'model_state_dict' in ckpt:
+        try:
+            model.load_state_dict(ckpt['model_state_dict'])
+            print(f"[CrickEye] Successfully loaded model state dict from {checkpoint_path}")
+        except Exception as e:
+            print(f"[CrickEye] Warning: Failed to apply model_state_dict ({e}); using initialized model.")
+        del ckpt
+        gc.collect()
 
     target_dev = device
     if str(device).startswith("cuda"):

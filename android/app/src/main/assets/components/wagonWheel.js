@@ -2,28 +2,31 @@
  * wagonWheel.js — CrickEye Pro
  *
  * Changes in this version:
+ *  - Factory function createWagonWheel(canvasEl) supporting multiple instances (Player App + Coach Dashboard).
  *  - Added flick + sweep to SHOT_CONFIG_LEFT and SHOT_CONFIG_RIGHT
  *  - flick = mid-wicket (mid leg side), sweep = square leg (low leg side)
  *  - pull stays high/backward leg side — angles unchanged
  *  - zoneHits, clearAll, setHand all updated to include flick + sweep
  *  - drawHeatZones extended to cover all 5 shot types
  *  - forceHand() in app.js guarantees wheel is correct BEFORE drawSpoke fires
+ *  - Reusable by both Player App (WagonWheel singleton) and Coach Dashboard (WagonWheel.create()).
  *
  *  UI v6: Field colors updated to lighter, more vivid palette (matches light theme).
  */
 
-const WagonWheel = (() => {
+function createWagonWheel(initialCanvasEl) {
 
-  let canvas, ctx;
-  let cx, cy, radius;
-  let pitchW, pitchH;
-  let impactX, impactY;
+  let canvas = initialCanvasEl || null;
+  let ctx = canvas ? canvas.getContext('2d') : null;
+  let cx = 0, cy = 0, radius = 0;
+  let pitchW = 0, pitchH = 0;
+  let impactX = 0, impactY = 0;
 
   // ── Angle reference (canvas degrees, 0 = top/straight, clockwise) ──────────
   const SHOT_CONFIG_LEFT = {
     straight: { min: 170, max: 190, color: '#06B6D4', glowColor: 'rgba(6,182,212,0.5)'   },
     pull:     { min: 295, max: 330, color: '#F97316', glowColor: 'rgba(249,115,22,0.5)'  },
-    cover:    { min: 115, max: 150, color: '#10B981', glowColor: 'rgba(16,185,129,0.5)'  },
+    cover:    { min: 115, max: 150, color: '#10B981', glowColor: 'rgba(168,85,247,0.5)'  },
     flick:    { min: 275, max: 305, color: '#A855F7', glowColor: 'rgba(168,85,247,0.5)'  },
     sweep:    { min: 250, max: 285, color: '#EAB308', glowColor: 'rgba(234,179,8,0.5)'   },
   };
@@ -57,8 +60,19 @@ const WagonWheel = (() => {
     return `rgba(${r},${g},${b},${alpha})`;
   }
 
+  function normalizeShotType(st) {
+    if (!st) return 'straight';
+    const s = String(st).toLowerCase().trim();
+    if (s.includes('cover')) return 'cover';
+    if (s.includes('pull')) return 'pull';
+    if (s.includes('flick')) return 'flick';
+    if (s.includes('sweep')) return 'sweep';
+    return 'straight';
+  }
+
   // ── Field ──────────────────────────────────────────────────────────────────
   function drawField() {
+    if (!canvas || !ctx) return;
     if (!radius || radius <= 2) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -163,6 +177,7 @@ const WagonWheel = (() => {
 
   // ── Heat Zones — all 5 shot types ─────────────────────────────────────────
   function drawHeatZones() {
+    if (!ctx) return;
     const ZONE_DEFS = {
       left: {
         cover:    { midAngle: 132.5, rgb: '6,182,212'   },
@@ -222,6 +237,7 @@ const WagonWheel = (() => {
 
   // ── Pitch ──────────────────────────────────────────────────────────────────
   function drawPitch() {
+    if (!ctx) return;
     const x = cx - pitchW / 2;
     const y = cy - pitchH / 2;
 
@@ -292,6 +308,7 @@ const WagonWheel = (() => {
   }
 
   function drawStumps(x, y, isBatsman) {
+    if (!ctx) return;
     const sp  = pitchW * 0.22;
     const sh  = pitchH * 0.09;
     const dir = isBatsman ? -1 : 1;
@@ -318,6 +335,7 @@ const WagonWheel = (() => {
 
   // ── Impact point ──────────────────────────────────────────────────────────
   function drawImpactPoint() {
+    if (!ctx) return;
     ctx.save();
     const og = ctx.createRadialGradient(impactX, impactY, 2, impactX, impactY, 10);
     og.addColorStop(0, 'rgba(255,59,59,0.45)');
@@ -342,6 +360,8 @@ const WagonWheel = (() => {
 
   // ── Spoke animation ───────────────────────────────────────────────────────
   function animateSpoke(shotType, shotScore, headStability, batSpeed, angleDeg, color, glow, distanceFactor, onDone, shotNum) {
+    if (!ctx) { if (onDone) onDone(); return; }
+    const normType = normalizeShotType(shotType);
     const angleRad = toCanvasAngle(angleDeg);
     const spokeEnd = radius * 0.92 * distanceFactor;
     const endX     = cx + Math.cos(angleRad) * spokeEnd;
@@ -394,7 +414,7 @@ const WagonWheel = (() => {
           spokes.push({
             shotNum,
             angleDeg, color, glow, distanceFactor, endX, endY,
-            shotType, shotScore: safeScore, headStability: safeHead, batSpeed: safeSpeed,
+            shotType: normType, shotScore: safeScore, headStability: safeHead, batSpeed: safeSpeed,
             lineW, alpha,
           });
         }
@@ -406,6 +426,7 @@ const WagonWheel = (() => {
   }
 
   function drawAllSpokes() {
+    if (!ctx) return;
     spokes.forEach(sp => {
       const strokeColor = hexToRgba(sp.color, sp.alpha != null ? sp.alpha : 0.75);
       ctx.save();
@@ -434,7 +455,7 @@ const WagonWheel = (() => {
   }
 
   function drawTooltip(sp) {
-    if (!sp) return;
+    if (!sp || !ctx) return;
     const type = String(sp.shotType || '').toUpperCase() || 'SHOT';
     const score = Number(sp.shotScore || 0).toFixed(1);
     const head = Math.round(Number(sp.headStability || 0));
@@ -473,6 +494,7 @@ const WagonWheel = (() => {
   }
 
   function redrawAll() {
+    if (!canvas || !ctx) return;
     drawField();
     drawHeatZones();
     drawAllSpokes();
@@ -483,6 +505,7 @@ const WagonWheel = (() => {
 
   // ── Resize ────────────────────────────────────────────────────────────────
   function resize() {
+    if (!canvas || !ctx) return;
     const dpr  = window.devicePixelRatio || 1;
     const parentWidth = canvas.parentElement ? (canvas.parentElement.getBoundingClientRect().width || canvas.parentElement.clientWidth || 320) : 320;
     // The backing store and displayed box share one dimension: never stretch the field.
@@ -515,8 +538,11 @@ const WagonWheel = (() => {
   // ── Public API ────────────────────────────────────────────────────────────
 
   function init(canvasEl) {
-    canvas = canvasEl;
-    ctx    = canvas.getContext('2d');
+    if (canvasEl) {
+      canvas = canvasEl;
+      ctx    = canvas.getContext('2d');
+    }
+    if (!canvas || !ctx) return;
     resize();
     redrawAll();
     canvas.addEventListener('mousemove', (evt) => {
@@ -543,9 +569,10 @@ const WagonWheel = (() => {
   }
 
   function setHand(hand) {
-    if (hand === currentHand) return;
-    currentHand = hand;
-    SHOT_CONFIG  = hand === 'right' ? SHOT_CONFIG_RIGHT : SHOT_CONFIG_LEFT;
+    const safeHand = (hand === 'right' || hand === 'rhb') ? 'right' : 'left';
+    if (safeHand === currentHand) return;
+    currentHand = safeHand;
+    SHOT_CONFIG  = safeHand === 'right' ? SHOT_CONFIG_RIGHT : SHOT_CONFIG_LEFT;
     // Clear previous session marks
     hoveredSpoke = null;
     spokes.length = 0;
@@ -555,20 +582,74 @@ const WagonWheel = (() => {
   }
 
   function drawSpoke(shotType, shotScore, headStability, batSpeed, onDone, shotNum) {
+    const normType = normalizeShotType(shotType);
     if (shotNum != null && spokes.some(s => s.shotNum === shotNum)) {
       if (onDone) onDone();
       return;
     }
-    const cfg = SHOT_CONFIG[shotType];
+    const cfg = SHOT_CONFIG[normType];
     if (!cfg) {
       console.warn(`[WagonWheel] Unknown shot type: "${shotType}" for hand: ${currentHand}`);
       if (onDone) onDone();
       return;
     }
-    if (zoneHits[shotType] !== undefined) zoneHits[shotType]++;
+    if (zoneHits[normType] !== undefined) zoneHits[normType]++;
     const angle = randomAngle(cfg.min, cfg.max);
     const dist  = randomDistance();
-    animateSpoke(shotType, shotScore, headStability, batSpeed, angle, cfg.color, cfg.glowColor, dist, onDone, shotNum);
+    animateSpoke(normType, shotScore, headStability, batSpeed, angle, cfg.color, cfg.glowColor, dist, onDone, shotNum);
+  }
+
+  function addSpokeDirect(shotType, shotScore, headStability, batSpeed, shotNum, angleDeg, distFactor) {
+    const normType = normalizeShotType(shotType);
+    const cfg = SHOT_CONFIG[normType] || SHOT_CONFIG['straight'];
+    if (zoneHits[normType] !== undefined) zoneHits[normType]++;
+    const safeAngle = angleDeg != null ? angleDeg : randomAngle(cfg.min, cfg.max);
+    const safeDist  = distFactor != null ? distFactor : randomDistance();
+    const safeScore = clamp(Number(shotScore) || 0, 0, 10);
+    const safeHead  = clamp(Number(headStability) || 0, 0, 100);
+    const safeSpeed = Number(batSpeed) || 0;
+    const angleRad  = toCanvasAngle(safeAngle);
+    const spokeEnd  = radius * 0.92 * safeDist;
+    const endX      = cx + Math.cos(angleRad) * spokeEnd;
+    const endY      = cy + Math.sin(angleRad) * spokeEnd;
+    const lineW     = 1.5 + (safeScore / 10) * 3.5;
+    const alpha     = Math.max(0.25, safeHead / 100);
+
+    spokes.push({
+      shotNum: shotNum != null ? shotNum : spokes.length + 1,
+      angleDeg: safeAngle,
+      color: cfg.color,
+      glow: cfg.glowColor,
+      distanceFactor: safeDist,
+      endX,
+      endY,
+      shotType: normType,
+      shotScore: safeScore,
+      headStability: safeHead,
+      batSpeed: safeSpeed,
+      lineW,
+      alpha,
+    });
+  }
+
+  function loadShots(shotsList, hand) {
+    resize();
+    if (hand) setHand(hand);
+    clearAll();
+    if (!Array.isArray(shotsList) || shotsList.length === 0) {
+      redrawAll();
+      return;
+    }
+    shotsList.forEach((sh, idx) => {
+      addSpokeDirect(
+        sh.label || sh.predicted_class,
+        sh.shot_score != null ? sh.shot_score : (sh.msg?.shot_score),
+        sh.head_quality_score != null ? sh.head_quality_score : (sh.msg?.head_quality_score),
+        sh.swing_intensity != null ? sh.swing_intensity : (sh.peak_swing_speed || sh.msg?.swing_intensity),
+        sh.shot_num != null ? sh.shot_num : (idx + 1)
+      );
+    });
+    redrawAll();
   }
 
   function clearAll() {
@@ -582,6 +663,27 @@ const WagonWheel = (() => {
   function getSpokeCount() { return spokes.length; }
   function getCurrentHand() { return currentHand; }
 
-  return { init, drawSpoke, clearAll, getSpokeCount, setHand, getCurrentHand };
+  return {
+    init,
+    drawSpoke,
+    addSpokeDirect,
+    loadShots,
+    clearAll,
+    getSpokeCount,
+    setHand,
+    getCurrentHand,
+    resize,
+    redrawAll,
+    getCanvas: () => canvas,
+  };
+}
 
-})();
+const defaultWheel = createWagonWheel();
+const WagonWheel = defaultWheel;
+WagonWheel.create = createWagonWheel;
+WagonWheel.createInstance = createWagonWheel;
+
+if (typeof window !== 'undefined') {
+  window.WagonWheel = WagonWheel;
+  window.createWagonWheel = createWagonWheel;
+}
