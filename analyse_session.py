@@ -1114,6 +1114,7 @@ def detect_swing_lifecycle(all_keypoints, lw_vels, rw_vels, bilateral, fps,
     swing_valid, swing_score = find_swing_windows(clean_bil, pixel_scale=eff_scale)
 
     min_shot_score = max(80.0, 90.0 * eff_scale)
+    min_inter_shot_gap = max(int((fps or 30) * 1.5), 45)
     raw_shots = []
 
     if cuts:
@@ -1155,9 +1156,18 @@ def detect_swing_lifecycle(all_keypoints, lw_vels, rw_vels, bilateral, fps,
             if not valid_cands:
                 continue
 
-            best_cand = max(valid_cands, key=lambda c: c[1])
-            cf, sc, p_vel, arc_len, traj = best_cand
-            raw_shots.append((cf, sc, p_vel, arc_len, traj, (s_start, s_end)))
+            seg_shots = []
+            for cf, sc, p_vel, arc_len, traj in valid_cands:
+                if not seg_shots:
+                    seg_shots.append((cf, sc, p_vel, arc_len, traj, (s_start, s_end)))
+                else:
+                    prev_frame = seg_shots[-1][0]
+                    if cf - prev_frame < min_inter_shot_gap:
+                        if sc > seg_shots[-1][1]:
+                            seg_shots[-1] = (cf, sc, p_vel, arc_len, traj, (s_start, s_end))
+                    else:
+                        seg_shots.append((cf, sc, p_vel, arc_len, traj, (s_start, s_end)))
+            raw_shots.extend(seg_shots)
     else:
         grouped = []
         for i in range(len(swing_valid)):
