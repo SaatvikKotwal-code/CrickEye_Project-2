@@ -5608,7 +5608,7 @@ function onComplete(msg, opts = {}) {
 
   state.ballPlaybackCap = -1;
   if (typeof BallAnalytics !== 'undefined') {
-    BallAnalytics.setData(msg.ball_analytics || null, state.videoFps);
+    BallAnalytics.setData(msg.ball_analytics || null, state.videoFps, msg.shots || state.pendingSpokes);
   }
 
   if (typeof Skeleton !== 'undefined') Skeleton.setAll(Skeleton.ANALYSIS, 'ready');
@@ -6851,6 +6851,9 @@ function clearShotBanner() {
   shotColorBar.style.boxShadow = 'none';
   state.activeBannerSpoke = null;
   vrpClearShot();
+  if (typeof BallAnalytics !== 'undefined' && BallAnalytics.setSelectedDelivery) {
+    BallAnalytics.setSelectedDelivery(null);
+  }
 }
 
 function showShotBanner(spoke) {
@@ -6871,6 +6874,16 @@ function showShotBanner(spoke) {
   if (spoke.msg) renderBiomechCard(spoke.msg);
   vrpShowShot(spoke);
   vrpLayout();
+
+  // Show ball on pitch map for this predicted shot & highlight it
+  if (typeof BallAnalytics !== 'undefined') {
+    if (BallAnalytics.setPlaybackVisibility) {
+      BallAnalytics.setPlaybackVisibility(spoke.shot_num);
+    }
+    if (BallAnalytics.setSelectedDelivery) {
+      BallAnalytics.setSelectedDelivery(spoke.shot_num);
+    }
+  }
 }
 
 function onVideoTimeUpdate() {

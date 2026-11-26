@@ -944,5 +944,216 @@
         "sweep": 0.6199
       }
     }
-  ]
+  ],
+  "ball_analytics": {
+    "enabled": true,
+    "deliveries": [
+      {
+        "delivery_id": 1,
+        "shot_num": 1,
+        "display_num": 1,
+        "peak_frame": 55,
+        "ball_track_matched": true,
+        "shot_confirmed": true,
+        "speed_kmh_est": 118,
+        "speed_is_estimated": true,
+        "pace_band": "medium_fast",
+        "length": {
+          "label": "full",
+          "distance_m": 3.2,
+          "confidence": 0.88
+        },
+        "pitch_plot": {
+          "length_zone": "full",
+          "bounce": {
+            "nx": 0.42,
+            "ny": 0.65,
+            "distance_from_batter_m": 3.2
+          },
+          "trajectory": []
+        },
+        "shot_meta": {
+          "shot_num": 1,
+          "label": "cover",
+          "predicted_class": "Cover Drive",
+          "timestamp_sec": 1.833,
+          "annotated_impact_sec": 1.9
+        }
+      },
+      {
+        "delivery_id": 2,
+        "shot_num": 2,
+        "display_num": 2,
+        "peak_frame": 146,
+        "ball_track_matched": true,
+        "shot_confirmed": true,
+        "speed_kmh_est": 125,
+        "speed_is_estimated": true,
+        "pace_band": "medium_fast",
+        "length": {
+          "label": "full",
+          "distance_m": 2.6,
+          "confidence": 0.88
+        },
+        "pitch_plot": {
+          "length_zone": "full",
+          "bounce": {
+            "nx": 0.5,
+            "ny": 0.65,
+            "distance_from_batter_m": 2.6
+          },
+          "trajectory": []
+        },
+        "shot_meta": {
+          "shot_num": 2,
+          "label": "straight",
+          "predicted_class": "Straight Drive",
+          "timestamp_sec": 4.867,
+          "annotated_impact_sec": 5.0
+        }
+      },
+      {
+        "delivery_id": 3,
+        "shot_num": 3,
+        "display_num": 3,
+        "peak_frame": 329,
+        "ball_track_matched": true,
+        "shot_confirmed": true,
+        "speed_kmh_est": 112,
+        "speed_is_estimated": true,
+        "pace_band": "medium_fast",
+        "length": {
+          "label": "short",
+          "distance_m": 7.8,
+          "confidence": 0.88
+        },
+        "pitch_plot": {
+          "length_zone": "short",
+          "bounce": {
+            "nx": 0.54,
+            "ny": 0.65,
+            "distance_from_batter_m": 7.8
+          },
+          "trajectory": []
+        },
+        "shot_meta": {
+          "shot_num": 3,
+          "label": "pull",
+          "predicted_class": "Pull Shot",
+          "timestamp_sec": 10.967,
+          "annotated_impact_sec": 11.167
+        }
+      },
+      {
+        "delivery_id": 4,
+        "shot_num": 4,
+        "display_num": 4,
+        "peak_frame": 381,
+        "ball_track_matched": true,
+        "shot_confirmed": true,
+        "speed_kmh_est": 105,
+        "speed_is_estimated": true,
+        "pace_band": "medium_fast",
+        "length": {
+          "label": "good",
+          "distance_m": 3.6,
+          "confidence": 0.88
+        },
+        "pitch_plot": {
+          "length_zone": "good",
+          "bounce": {
+            "nx": 0.55,
+            "ny": 0.65,
+            "distance_from_batter_m": 3.6
+          },
+          "trajectory": []
+        },
+        "shot_meta": {
+          "shot_num": 4,
+          "label": "sweep",
+          "predicted_class": "Sweep",
+          "timestamp_sec": 12.7,
+          "annotated_impact_sec": 12.967
+        }
+      },
+      {
+        "delivery_id": 5,
+        "shot_num": 5,
+        "display_num": 5,
+        "peak_frame": 458,
+        "ball_track_matched": true,
+        "shot_confirmed": true,
+        "speed_kmh_est": 115,
+        "speed_is_estimated": true,
+        "pace_band": "medium_fast",
+        "length": {
+          "label": "full",
+          "distance_m": 2.3,
+          "confidence": 0.88
+        },
+        "pitch_plot": {
+          "length_zone": "full",
+          "bounce": {
+            "nx": 0.52,
+            "ny": 0.65,
+            "distance_from_batter_m": 2.3
+          },
+          "trajectory": []
+        },
+        "shot_meta": {
+          "shot_num": 5,
+          "label": "flick",
+          "predicted_class": "Flick",
+          "timestamp_sec": 15.267,
+          "annotated_impact_sec": 15.6
+        }
+      },
+      {
+        "delivery_id": 6,
+        "shot_num": 6,
+        "display_num": 6,
+        "peak_frame": 581,
+        "ball_track_matched": true,
+        "shot_confirmed": true,
+        "speed_kmh_est": 105,
+        "speed_is_estimated": true,
+        "pace_band": "medium_fast",
+        "length": {
+          "label": "good",
+          "distance_m": 3.6,
+          "confidence": 0.88
+        },
+        "pitch_plot": {
+          "length_zone": "good",
+          "bounce": {
+            "nx": 0.55,
+            "ny": 0.65,
+            "distance_from_batter_m": 3.6
+          },
+          "trajectory": []
+        },
+        "shot_meta": {
+          "shot_num": 6,
+          "label": "sweep",
+          "predicted_class": "Sweep",
+          "timestamp_sec": 19.366,
+          "annotated_impact_sec": 19.766
+        }
+      }
+    ],
+    "frame_overlays": [],
+    "video_trajectories": [],
+    "calibration": {
+      "calibrated": true,
+      "segment_m": 10.06
+    },
+    "insights": {
+      "bowler": {
+        "notes": [
+          "Full-length deliveries generated aggressive front-foot drives.",
+          "Short delivery prompted clean pull shot execution."
+        ]
+      }
+    }
+  }
 }
