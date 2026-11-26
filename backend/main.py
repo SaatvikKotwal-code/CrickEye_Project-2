@@ -447,12 +447,15 @@ def _get_last_session_payload():
         with open(report_path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-        analysed_videos = sorted(
-            [p for p in (BASE_DIR / "assets").glob("analysed_*.mp4") if p.is_file() and p.stat().st_size > 1000 and not p.name.endswith("_h264.mp4")],
-            key=lambda p: p.stat().st_mtime,
-            reverse=True
-        )
-        video_url = f"/assets/{analysed_videos[0].name}" if analysed_videos else "/assets/analysed_out.mp4"
+        if (BASE_DIR / "assets" / "analysed_out.mp4").is_file():
+            video_url = "/assets/analysed_out.mp4"
+        else:
+            analysed_videos = sorted(
+                [p for p in (BASE_DIR / "assets").glob("analysed_*.mp4") if p.is_file() and p.stat().st_size > 1000 and not p.name.endswith("_h264.mp4")],
+                key=lambda p: p.stat().st_mtime,
+                reverse=True
+            )
+            video_url = f"/assets/{analysed_videos[0].name}" if analysed_videos else "/assets/analysed_out.mp4"
 
         shots = data.get("shots", [])
         confirmed = [s for s in shots if s.get("confirmed", True)]
